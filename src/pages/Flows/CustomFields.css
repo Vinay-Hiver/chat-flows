@@ -1,0 +1,63 @@
+/* Custom fields: the full-screen page (table, type grid, form + preview) and the side sheet in the flow builder. */
+
+/* ---------- Page ---------- */
+.cf-page { display: flex; flex-direction: column; gap: 16px; padding: 24px 20px; overflow-y: auto; }
+.cf-page__intro h3, .cf-page__title { margin: 0; font: var(--fontWeightMedium) 16px/24px var(--fontFamily); color: var(--slateTextTitle); }
+.cf-page__intro p { margin: 2px 0 0; font: var(--fontWeightRegular) 14px/20px var(--fontFamily); color: var(--slateTextBody); }
+.cf-switch { display: flex; justify-content: flex-end; }
+
+.cf-backbar { display: flex; flex: none; align-items: center; gap: 8px; height: 56px; padding: 0 16px; border-bottom: 1px solid var(--slateBorderLight); }
+.cf-backbar h2, .cf-sheet__head h2 { margin: 0; font: var(--fontWeightMedium) 16px/24px var(--fontFamily); color: var(--slateTextTitle); }
+
+/* Field types: 2×2 grid on the page, one column in the sheet */
+.cf-types { display: grid; gap: 16px; }
+.cf-types--grid { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 1130px; gap: 32px; }
+.cf-types--list { grid-template-columns: 1fr; gap: 12px; }
+.cf-type { display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; border: 1px solid var(--slateBorderLight); border-radius: 6px; background: var(--slateSurfaceWhite); color: var(--slateTextBody); text-align: left; font-family: var(--fontFamily); cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.cf-type:hover { border-color: var(--slateBorderDefault); background: var(--slateSurfaceSubtle); }
+.cf-type:focus-visible { outline: 2px solid var(--primaryBorderDefault); outline-offset: 2px; }
+.cf-type > svg { flex: none; margin-top: 2px; }
+.cf-type__text { display: flex; flex-direction: column; }
+.cf-type__text b { font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateTextTitle); }
+.cf-type__text span { font: var(--fontWeightRegular) 13px/19px var(--fontFamily); color: var(--slateTextSubtle); }
+
+/* Form + preview */
+.cf-form-page { display: flex; flex: 1; min-height: 0; }
+.cf-form { display: flex; flex: 1; flex-direction: column; gap: 20px; min-width: 0; max-width: 880px; padding: 24px 20px; overflow-y: auto; }
+.cf-preview { flex: none; width: 460px; margin: 16px 0; padding: 12px 20px; border-left: 1px solid var(--slateBorderLight); }
+.cf-preview h3 { margin: 0 0 4px; font: var(--fontWeightMedium) 16px/24px var(--fontFamily); color: var(--slateTextTitle); }
+.cf-preview p { margin: 0 0 16px; font: var(--fontWeightRegular) 14px/20px var(--fontFamily); color: var(--slateTextBody); }
+.cf-preview__row { display: flex; align-items: center; gap: 16px; font: var(--fontWeightRegular) 14px/20px var(--fontFamily); }
+.cf-preview__name { flex: none; color: var(--slateTextTitle); }
+.cf-preview__ph { color: var(--slateTextCaption); }
+.cf-form-foot, .cf-sheet__foot { display: flex; flex: none; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--slateBorderLight); background: var(--slateSurfaceWhite); }
+
+/* Shared form parts */
+.cf-req { color: var(--errorTextBody); }
+.cf-group { display: flex; flex-direction: column; gap: 8px; }
+.cf-label { font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateTextBody); }
+.cf-values { display: flex; flex-direction: column; gap: 8px; }
+.cf-values .cf-label { margin-bottom: 8px; }
+.cf-value { display: flex; align-items: center; gap: 8px; }
+.cf-value__handle { display: inline-flex; flex: none; color: var(--slateIconsSubtle); cursor: grab; }
+.cf-divider { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--slateBorderLight); }
+
+/* Availability settings (sheet) */
+.cf-avail { display: flex; flex-direction: column; gap: 8px; }
+.cf-avail h4 { margin: 0 0 8px; font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateTextBody); }
+.cf-avail__row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 16px; border: 1px solid var(--slateBorderLight); border-radius: 8px; cursor: pointer; }
+.cf-avail__row > span { display: flex; flex-direction: column; }
+.cf-avail__row b { font: var(--fontWeightRegular) 14px/20px var(--fontFamily); color: var(--slateTextTitle); }
+.cf-avail__row > span > span { font: var(--fontWeightRegular) 14px/20px var(--fontFamily); color: var(--slateTextSubtle); }
+
+/* ---------- Side sheet ---------- */
+.cf-sheet-scrim { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: flex-end; background: color-mix(in srgb, var(--slateTextTitle) 40%, transparent); animation: cf-fade 0.15s ease-out; }
+.cf-sheet { display: flex; flex-direction: column; width: min(620px, 100vw); height: 100%; background: var(--slateSurfaceWhite); box-shadow: -8px 0 24px color-mix(in srgb, var(--slateTextTitle) 12%, transparent); animation: cf-slide 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+.cf-sheet__head { display: flex; flex: none; align-items: center; gap: 8px; height: 56px; padding: 0 16px; border-bottom: 1px solid var(--slateBorderLight); }
+.cf-sheet__body { display: flex; flex: 1; flex-direction: column; gap: 20px; min-height: 0; padding: 20px; overflow-y: auto; }
+@keyframes cf-fade { from { opacity: 0; } }
+@keyframes cf-slide { from { transform: translateX(24px); opacity: 0; } }
+
+/* ---------- Toast (HOT has no toast yet) ---------- */
+.cf-toast { position: fixed; left: 16px; bottom: 16px; z-index: 60; display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 16px; border-radius: 8px; background: var(--slateSurfaceDarkest); color: var(--slateSurfaceWhite); font: var(--fontWeightRegular) 14px/20px var(--fontFamily); box-shadow: 0 8px 24px color-mix(in srgb, var(--slateTextTitle) 20%, transparent); }
+.cf-toast button { display: inline-flex; padding: 2px; border: 0; background: none; color: inherit; cursor: pointer; }

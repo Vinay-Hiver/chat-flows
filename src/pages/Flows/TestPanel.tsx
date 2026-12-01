@@ -1,15 +1,22 @@
-// Test the flow before saving: a chat preview that runs the draft step by step, lighting up the path on the canvas.
+// Test the flow before saving, in the real chat widget: it opens from the bottom right of the canvas, styled with the
+// saved Widget Design settings, and runs the draft step by step while lighting up the path on the canvas.
 // Works on unfinished flows too: when a branch leads nowhere, the test stops there and points at the step.
+// Notes only the admin sees (condition checks, routing details, "What the agent sees") are marked "Test only".
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
 import { Icon } from '../../icons/Icon'
 import { Button } from '../../components/Button'
 import { Input } from '../../components/Input'
 import { Switch } from '../../components/Switch'
-import { Tooltip } from '../../components/Tooltip'
 import { SelectField } from './Inspector'
-import { agentById, customFields, describeCondition, describeRoute, evaluate, fieldById, firstName, stepById } from './model'
+import { agentById, customFields, describeCondition, describeRoute, evaluate, fieldById, firstName, rulesOf, stepById } from './model'
 import type { Graph, Out, Step, Visitor } from './model'
 import type { TestTrace } from './FlowCanvas'
+import { loadSettings } from '../WidgetDesign/widgetSettings'
+import '../WidgetDesign/WidgetDesignPage.css'
+import '../ChatInteraction/ChatInteractionPage.css'
+
+const DEFAULT_LOGO = '/widget/logo-placeholder.svg'
 
 type Item =
   | { kind: 'bot'; text: string }
@@ -30,9 +37,9 @@ type Props = {
   onRestart: () => void
 }
 
-const defaultVisitor: Visitor = { loggedIn: true, values: { customerType: 'Contractor', plan: 'Pro', mrr: '1200', accountNumber: '', renewalDate: '2027-02-01', reason: '' } }
+const defaultVisitor: Visitor = { loggedIn: true, values: { customerType: 'Contractor', plan: 'Pro', mrr: '1200', accountNumber: '', renewalDate: '2027-02-01', reason: '', country: 'India', topic: '' } }
 
-export function TestPanel({ graph, flowName, startAt, runKey, onTrace, onGoTo, onClose, onRestart }: Props) {
+export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, onClose, onRestart }: Props) {
   const [visitor, setVisitor] = useState<Visitor>(defaultVisitor)
   const [showVisitor, setShowVisitor] = useState(false)
   const [items, setItems] = useState<Item[]>([])
@@ -90,14 +97,16 @@ export function TestPanel({ graph, flowName, startAt, runKey, onTrace, onGoTo, o
         setWaiting({ stepId: s.id, type: 'question', misses: 0 })
         break
       case 'condition': {
-        const f = fieldById(d.field)
-        const raw = f ? r.values[f.id] ?? '' : ''
-        const known = f ? r.known.has(f.id) : false
-        const ok = evaluate(d, { loggedIn: known, values: r.values })
-        push({
-          kind: 'system', tone: 'info', text: `Checked: ${describeCondition(d)} → ${ok ? 'True' : 'Otherwise'}`,
-          detail: f ? (known && raw ? `${f.label} is ${f.type === 'number' ? Number(raw).toLocaleString() : raw}` : `${f.label} isn’t known for this visitor`) : 'No field picked',
+        // Only fields Omni knows (or the flow collected) count; the rest make their rule not met.
+        const knownValues = Object.fromEntries(Object.entries(r.values).filter(([k]) => r.known.has(k)))
+        const ok = evaluate(d, { loggedIn: true, values: knownValues })
+        const facts = rulesOf(d).map((rule) => {
+          const f = fieldById(rule.field)
+          if (!f) return 'No field picked'
+          const raw = knownValues[f.id] ?? ''
+          return raw ? `${f.label} is ${f.type === 'number' ? Number(raw).toLocaleString() : raw}` : `${f.label} isn’t known for this visitor`
         })
+        push({ kind: 'system', tone: 'info', text: `Checked: ${describeCondition(d)} → ${ok ? 'True' : 'Otherwise'}`, detail: [...new Set(facts)].join('. ') })
         follow(s, s.outs[ok ? 0 : 1])
         break
       }
@@ -201,89 +210,134 @@ export function TestPanel({ graph, flowName, startAt, runKey, onTrace, onGoTo, o
   }
 
   const setValue = (id: string, v: string) => setVisitor((x) => ({ ...x, values: { ...x.values, [id]: v } }))
+  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }
+
+  const [ws] = useState(loadSettings)
+  const logo = ws.logo?.url ?? DEFAULT_LOGO
+  const style = { '--widget-color': ws.color } as CSSProperties
+
+  // Messages from the same side group together; the name and time sit under the last one.
+  const side = (x?: Item) => (x?.kind === 'bot' || x?.kind === 'choices' ? 'in' : x?.kind === 'visitor' ? 'out' : null)
+  const rows: ReactNode[] = []
+  items.forEach((it, i) => {
+    const mine = side(it)
+    const first = mine !== null && side(items[i - 1]) !== mine
+    const last = mine !== null && side(items[i + 1]) !== mine
+    const meta = last && <span className="hot-ci-meta">{mine === 'in' && <>{ws.heading}<i /></>}Just now</span>
+    switch (it.kind) {
+      case 'bot':
+      case 'visitor':
+        rows.push(
+          <div key={i} className={`hot-ci-msg hot-ci-msg--${mine}${first ? ' hot-ci-msg--first' : ''}`}>
+            <div className="hot-ci-bubble"><span className="hot-ci-bubble__text">{it.text}</span></div>
+            {meta}
+          </div>,
+        )
+        break
+      case 'choices':
+        rows.push(
+          <div key={i} className="hot-ci-msg hot-ci-msg--in">
+            <span className="hot-ci-choices fb-tw-choices">
+              {it.options.map((o) => (
+                <button key={o.id} type="button" className={it.picked === o.id ? 'is-picked' : undefined} disabled={!!it.picked} onClick={() => pick(it.stepId, o)}>{o.label || 'Untitled'}</button>
+              ))}
+            </span>
+            {meta}
+          </div>,
+        )
+        break
+      case 'system':
+        // Handovers and closing show to the visitor as a divider; condition checks and routing detail are for the admin only.
+        if (it.tone === 'ok') rows.push(<div key={`d${i}`} className="hot-ci-divider">{it.text}</div>)
+        if (it.tone !== 'ok' || it.detail) rows.push(<TestNote key={i} text={it.tone === 'ok' ? undefined : it.text} detail={it.detail} />)
+        break
+      case 'stuck':
+        rows.push(
+          <div key={i} className="fb-tw-note is-error">
+            <span className="fb-tw-note__tag">Test only</span>
+            <div className="fb-tw-note__text"><b>The flow stops here.</b> {it.text}</div>
+            <Button variant="secondary" size="xs" onClick={() => onGoTo(it.stepId)}>Go to step</Button>
+          </div>,
+        )
+        break
+      case 'summary':
+        rows.push(
+          <div key={i} className="fb-tw-note">
+            <span className="fb-tw-note__tag">Test only · What the agent sees</span>
+            <div className="fb-summary__flow"><Icon name="flows" size={14} />{flowName}</div>
+            <div className="fb-summary__answers">{it.answers.length > 0 ? it.answers.map((a, n) => <span key={n}><b>{a.q.replace(/\?$/, '')}:</b> {a.a}</span>) : <span>No answers collected</span>}</div>
+            <div className="fb-summary__end">Ended: {it.ending}</div>
+            <Button variant="ghost" size="xs" iconLeft={<Icon name="refresh" size={14} />} onClick={onRestart}>Run again</Button>
+          </div>,
+        )
+        break
+    }
+  })
 
   return (
-    <aside className="fb-panel fb-test" aria-label="Test the flow">
-      <header className="fb-panel__head">
-        <span className="fb-chip tone-primary"><Icon name="view" size={16} /></span>
-        <div className="fb-panel__titles"><h2>Test the flow</h2><p>{startAt ? 'Starting from the selected step' : 'Nothing is sent to real visitors'}</p></div>
-        <Tooltip content="Restart" placement="bottom" portal><Button variant="ghost" size="sm" iconOnly aria-label="Restart test" onClick={onRestart}><Icon name="refresh" size={16} /></Button></Tooltip>
-        <Tooltip content="Close test" placement="bottom" portal><Button variant="ghost" size="sm" iconOnly aria-label="Close test" onClick={onClose}><Icon name="close" size={16} /></Button></Tooltip>
-      </header>
+    <div className="fb-tw" style={style}>
+      {/* Test controls, outside the widget: who the visitor is, and restart. */}
+      <aside className="fb-tw-controls" aria-label="Test controls">
+        <div className="fb-tw-controls__head">
+          <span className="fb-tw-controls__title"><b>Testing “{flowName}”</b><span>{startAt ? 'Starting from the selected step' : 'Nothing is sent to real visitors'}</span></span>
+          <Button variant="ghost" size="sm" iconOnly aria-label="Restart test" title="Restart" onClick={onRestart}><Icon name="refresh" size={16} /></Button>
+        </div>
+        <div className="fb-visitor">
+          <button type="button" className="fb-visitor__toggle" onClick={() => setShowVisitor((v) => !v)} aria-expanded={showVisitor}>
+            <Icon name="contact" size={16} />
+            <span>Visitor: <b>{visitor.loggedIn ? `${visitor.values.customerType || 'Logged in'} · ${visitor.values.plan || '—'} · $${Number(visitor.values.mrr || 0).toLocaleString()} MRR` : 'Anonymous'}</b></span>
+            <Icon name={showVisitor ? 'chevrontop' : 'chevrondown'} size={16} />
+          </button>
+          {showVisitor && (
+            <div className="fb-visitor__form fb-scrollable">
+              <Switch label="Logged-in visitor (Omni knows their fields)" checked={visitor.loggedIn} onChange={(e) => setVisitor((x) => ({ ...x, loggedIn: e.target.checked }))} />
+              {visitor.loggedIn && customFields.filter((f) => f.id !== 'reason' && f.id !== 'accountNumber' && f.id !== 'topic').map((f) => (
+                f.type === 'dropdown'
+                  ? <SelectField key={f.id} label={f.label} value={visitor.values[f.id] || 'unknown'} options={[{ value: 'unknown', label: 'Not known' }, ...f.options!.map((o) => ({ value: o, label: o }))]} onChange={(v) => setValue(f.id, v === 'unknown' ? '' : v)} />
+                  : <Input key={f.id} label={f.label} size="sm" fullWidth type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'} value={visitor.values[f.id] ?? ''} onChange={(e) => setValue(f.id, e.target.value)} />
+              ))}
+              <p className="fb-help fb-help--tight">Changing the visitor restarts the test.</p>
+            </div>
+          )}
+        </div>
+      </aside>
 
-      <div className="fb-visitor">
-        <button type="button" className="fb-visitor__toggle" onClick={() => setShowVisitor((v) => !v)} aria-expanded={showVisitor}>
-          <Icon name="contact" size={16} />
-          <span>Test visitor: <b>{visitor.loggedIn ? `${visitor.values.customerType || 'Logged in'} · ${visitor.values.plan || '—'} · $${Number(visitor.values.mrr || 0).toLocaleString()} MRR` : 'Anonymous'}</b></span>
-          <Icon name={showVisitor ? 'chevrontop' : 'chevrondown'} size={16} />
-        </button>
-        {showVisitor && (
-          <div className="fb-visitor__form fb-scrollable">
-            <Switch label="Logged-in visitor (Omni knows their fields)" checked={visitor.loggedIn} onChange={(e) => setVisitor((x) => ({ ...x, loggedIn: e.target.checked }))} />
-            {visitor.loggedIn && customFields.filter((f) => f.id !== 'reason' && f.id !== 'accountNumber').map((f) => (
-              f.type === 'dropdown'
-                ? <SelectField key={f.id} label={f.label} value={visitor.values[f.id] || 'unknown'} options={[{ value: 'unknown', label: 'Not known' }, ...f.options!.map((o) => ({ value: o, label: o }))]} onChange={(v) => setValue(f.id, v === 'unknown' ? '' : v)} />
-                : <Input key={f.id} label={f.label} size="sm" fullWidth type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'} value={visitor.values[f.id] ?? ''} onChange={(e) => setValue(f.id, e.target.value)} />
-            ))}
-            <p className="fb-help fb-help--tight">Changing the visitor restarts the test.</p>
+      <section className="hot-ci-widget" aria-label="Chat widget (test)">
+        <header className="hot-ci-header">
+          <img className="hot-ci-header__logo" src={logo} width={40} height={40} alt="" />
+          <span className="hot-ci-header__titles"><strong>{ws.heading}</strong><span>{ws.tagline}</span></span>
+        </header>
+        <div className="hot-ci-thread" ref={scroller} aria-live="polite">
+          {rows}
+          {typing && <div className="hot-ci-msg hot-ci-msg--in hot-ci-msg--first"><span className="hot-ci-bubble hot-ci-typing" aria-label="Typing"><span className="hot-ci-dots"><i /><i /><i /></span></span></div>}
+        </div>
+        <form className="hot-ci-footer" onSubmit={(e) => { e.preventDefault(); send() }}>
+          <div className="hot-ci-composer">
+            <textarea
+              value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} rows={2} aria-label="Message" disabled={!waiting}
+              placeholder={!waiting ? 'The flow isn’t waiting for a reply' : waiting.type === 'question' ? 'Type your answer' : 'Pick an option or type a reply'}
+            />
+            <div className="hot-ci-composer__tools">
+              <span />
+              <button type="submit" className={`hot-ci-send${waiting && draft.trim() ? ' hot-ci-send--on' : ''}`} aria-label="Send" disabled={!waiting || !draft.trim()}><img src="/widget/send.svg" width={16} height={16} alt="" /></button>
+            </div>
           </div>
-        )}
-      </div>
+        </form>
+      </section>
 
-      <div className="fb-chat fb-scrollable" ref={scroller}>
-        <div className="fb-chat__flow">{flowName}</div>
-        {items.map((it, i) => {
-          switch (it.kind) {
-            case 'bot': return <div key={i} className="fb-msg is-bot">{it.text}</div>
-            case 'visitor': return <div key={i} className="fb-msg is-visitor">{it.text}</div>
-            case 'choices': return (
-              <div key={i} className="fb-choices">
-                {it.options.map((o) => (
-                  <button key={o.id} type="button" className={`fb-choice${it.picked === o.id ? ' is-picked' : ''}`} disabled={!!it.picked} onClick={() => pick(it.stepId, o)}>{o.label || 'Untitled'}</button>
-                ))}
-              </div>
-            )
-            case 'system': return (
-              <div key={i} className={`fb-sys is-${it.tone ?? 'info'}`}>
-                <Icon name={it.tone === 'ok' ? 'rightwithcircle' : 'filter'} size={14} />
-                <div><div className="fb-sys__text">{it.text}</div>{it.detail && <div className="fb-sys__detail">{it.detail}</div>}</div>
-              </div>
-            )
-            case 'stuck': return (
-              <div key={i} className="fb-stuck">
-                <Icon name="erroricon" size={16} />
-                <div>
-                  <div className="fb-stuck__title">The flow stops here</div>
-                  <div className="fb-stuck__text">{it.text}</div>
-                  <Button variant="secondary" size="xs" onClick={() => onGoTo(it.stepId)}>Go to step</Button>
-                </div>
-              </div>
-            )
-            case 'summary': return (
-              <div key={i} className="fb-summary">
-                <div className="fb-summary__label">What the agent sees at the top of the chat</div>
-                <div className="fb-summary__card">
-                  <div className="fb-summary__flow"><Icon name="flows" size={14} />{flowName}</div>
-                  {it.answers.length > 0
-                    ? <div className="fb-summary__answers">{it.answers.map((a, n) => <span key={n}><b>{a.q.replace(/\?$/, '')}:</b> {a.a}</span>)}</div>
-                    : <div className="fb-summary__answers"><span>No answers collected</span></div>}
-                  <div className="fb-summary__end">Ended: {it.ending}</div>
-                </div>
-                <Button variant="ghost" size="sm" iconLeft={<Icon name="refresh" size={16} />} onClick={onRestart}>Run again</Button>
-              </div>
-            )
-          }
-        })}
-        {typing && <div className="fb-msg is-bot is-typing"><span /><span /><span /></div>}
-      </div>
+      <button type="button" className="hot-wd-launcher hot-ci-launcher hot-ci-launcher--open" aria-label="Stop test and close the widget" title="Stop test" onClick={onClose}>
+        <span className="hot-wd-launcher__slot hot-ci-launcher__icon"><Icon name="close" size={16} style={{ width: 20, height: 20 }} /></span>
+      </button>
+    </div>
+  )
+}
 
-      <form className="fb-composer" onSubmit={(e) => { e.preventDefault(); send() }}>
-        <Input
-          size="md" fullWidth value={draft} onChange={(e) => setDraft(e.target.value)} disabled={!waiting}
-          placeholder={!waiting ? 'The flow is not waiting for a reply' : waiting.type === 'question' ? 'Type the visitor’s answer' : 'Pick a button or type a reply'}
-        />
-        <Button variant="primary" size="md" iconOnly aria-label="Send" disabled={!waiting || !draft.trim()} type="submit"><Icon name="send" size={16} /></Button>
-      </form>
-    </aside>
+/** A note only the admin sees while testing. */
+function TestNote({ text, detail }: { text?: string; detail?: string }) {
+  return (
+    <div className="fb-tw-note">
+      <span className="fb-tw-note__tag">Test only</span>
+      <div className="fb-tw-note__text">{text && <b>{text}</b>}{text && detail ? ' ' : ''}{detail}</div>
+    </div>
   )
 }

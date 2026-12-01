@@ -1,4 +1,5 @@
-// Full-screen flow builder: canvas in the middle, one right panel that shows the selected step, the issues list or the test chat.
+// Full-screen flow builder: canvas in the middle, a right panel for editing the selected step or the issues list,
+// and the real chat widget at the bottom right of the canvas while testing.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../icons/Icon'
 import { Button } from '../../components/Button'
@@ -10,12 +11,14 @@ import { Tooltip } from '../../components/Tooltip'
 import { FlowCanvas } from './FlowCanvas'
 import type { AddTarget, CanvasApi, TestTrace } from './FlowCanvas'
 import { Inspector } from './Inspector'
-import { TestPanel } from './TestPanel'
+import { TestWidget } from './TestPanel'
+import { Tabs } from '../../components/Tabs'
+import type { FlowsVariant } from './FlowsPage'
 import { isEnding, newStep, removalCount, removeStep, sameGraph, stepById, stepMeta, stepTitle, subtree, updateStep, validate } from './model'
 import type { Flow, Graph, Step, StepType } from './model'
 import './FlowBuilder.css'
 
-type Panel = 'step' | 'issues' | 'test' | null
+type Panel = 'step' | 'issues' | null
 type Banner = { tone: 'error' | 'success' | 'info'; text: string; action?: { label: string; run: () => void } } | null
 
 type Props = {
@@ -24,9 +27,13 @@ type Props = {
   onSave: (graph: Graph, name: string) => void
   onTurnOn: () => void
   onExit: () => void
+  layout: FlowsVariant
+  onLayout: (l: FlowsVariant) => void
+  /** Only the free canvas uses it: lay the steps out afresh after switching from the tree. */
+  switched?: boolean
 }
 
-export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit }: Props) {
+export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, onLayout }: Props) {
   const [graph, setGraph] = useState<Graph>(flow.draft)
   const [name, setName] = useState(flow.name)
   const [editingName, setEditingName] = useState(false)
@@ -37,7 +44,7 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit }: Props) 
   const [showErrors, setShowErrors] = useState(false)
   const [banner, setBanner] = useState<Banner>(null)
   const [confirm, setConfirm] = useState<{ title: string; text: string; run: () => void } | null>(null)
-  const [test, setTest] = useState<{ startAt: string | null; key: number }>({ startAt: null, key: 0 })
+  const [test, setTest] = useState<{ startAt: string | null; key: number } | null>(null)
   const [trace, setTrace] = useState<TestTrace | undefined>()
   const [fitPending, setFitPending] = useState(true)
   const api = useRef<CanvasApi | null>(null)
@@ -46,6 +53,9 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit }: Props) 
 
   const issues = useMemo(() => validate(graph), [graph])
   const errors = issues.filter((i) => i.severity === 'error')
+  // Problems stay hidden while building and only show once Save is pressed (for now; may come back earlier later).
+  const shownIssues = useMemo(() => (showErrors ? issues : []), [issues, showErrors])
+  const shownErrors = shownIssues.filter((i) => i.severity === 'error').length
   const savedVersion = flow.saved
   const dirty = !sameGraph(graph, savedVersion) || name !== flow.name
 
@@ -70,7 +80,7 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit }: Props) 
   const select = (id: string | null) => {
     setSelected(id)
     setPicker(null)
-    if (id) setPanel((p) => (p === 'test' ? 'test' : 'step'))
+    if (id) setPanel('step')
     else setPanel((p) => (p === 'step' ? null : p))
   }
   const goTo = (id: string) => { setSelected(id); setPanel('step'); api.current?.focus(id) }
@@ -87,7 +97,7 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit }: Props) 
     }))
     setPicker(null)
     setSelected(created.id)
-    setPanel((p) => (p === 'test' ? 'test' : 'step'))
+    setPanel('step')
     requestAnimationFrame(() => requestAnimationFrame(() => api.current?.focus(created.id)))
   }
 
@@ -135,11 +145,13 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit }: Props) 
       : { tone: 'success', text: 'Saved. The flow is off, so visitors don’t see it yet.', action: { label: 'Turn on for Chat-Support', run: () => { onTurnOn(); setBanner({ tone: 'success', text: 'The flow is on. Chats that start from now get it.' }) } } })
   }
 
+  // Testing opens the chat widget over the canvas and closes the side sheet, which is only for editing.
   const startTest = (startAt: string | null) => {
-    setPanel('test')
-    setTest((t) => ({ startAt, key: t.key + 1 }))
+    setPanel(null)
+    setSelected(null)
+    setTest((t) => ({ startAt, key: (t?.key ?? 0) + 1 }))
   }
-  const closeTest = () => { setPanel(selected ? 'step' : null); setTrace(undefined) }
+  const closeTest = () => { setTest(null); setTrace(undefined) }
 
   // Keyboard: Delete removes the selected step, Esc closes things, ⌘/Ctrl+Z undoes.
   useEffect(() => {
@@ -148,7 +160,7 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit }: Props) 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undo(); return }
       if (typing) return
       if ((e.key === 'Delete' || e.key === 'Backspace') && selected) { e.preventDefault(); deleteStep(selected) }
-      if (e.key === 'Escape') { if (picker) setPicker(null); else if (panel === 'step') select(null) }
+      if (e.key === 'Escape') { if (picker) setPicker(null); else if (panel === 'step') select(null); else if (test) closeTest() }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -173,12 +185,16 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit }: Props) 
         </div>
         <span className="fb-top__autosave"><Icon name="tick" size={14} />Draft kept automatically</span>
 
+        <LayoutSwitch value={layout} onChange={onLayout} />
         <div className="fb-top__actions">
-          <button type="button" className={`fb-health${errors.length ? ' is-bad' : ' is-good'}${panel === 'issues' ? ' is-open' : ''}`} onClick={() => setPanel((p) => (p === 'issues' ? null : 'issues'))}>
-            <Icon name={errors.length ? 'erroricon' : 'rightwithcircle'} size={16} />
-            {errors.length ? `${errors.length} to fix` : 'Ready to save'}
-          </button>
-          <Button variant="secondary" size="sm" iconLeft={<Icon name="view" size={16} />} onClick={() => (panel === 'test' ? closeTest() : startTest(null))}>{panel === 'test' ? 'Stop test' : 'Test flow'}</Button>
+          {/* Only after a Save attempt finds problems. */}
+          {shownErrors > 0 && (
+            <button type="button" className={`fb-health${shownErrors ? ' is-bad' : ' is-good'}${panel === 'issues' ? ' is-open' : ''}`} onClick={() => setPanel((p) => (p === 'issues' ? null : 'issues'))}>
+              <Icon name={shownErrors ? 'erroricon' : 'rightwithcircle'} size={16} />
+              {shownErrors ? `${shownErrors} to fix` : 'Ready to save'}
+            </button>
+          )}
+          <Button variant="secondary" size="sm" iconLeft={<Icon name="view" size={16} />} onClick={() => (test ? closeTest() : startTest(null))}>{test ? 'Stop test' : 'Test flow'}</Button>
           <Button variant="primary" size="sm" onClick={save} disabled={!dirty && !!flow.saved}>Save flow</Button>
         </div>
       </header>
@@ -188,7 +204,7 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit }: Props) 
           <FlowCanvas
             graph={graph} selectedId={selected} onSelect={select}
             onAdd={(target, at) => setPicker({ target, at })} pendingAdd={picker?.target}
-            issues={issues} showErrors={showErrors} trace={panel === 'test' ? trace : undefined}
+            issues={shownIssues} showErrors={showErrors} trace={test ? trace : undefined}
             heights={heights} onMeasure={onMeasure} apiRef={api}
           />
           {banner && (
@@ -199,6 +215,12 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit }: Props) 
               <button type="button" className="fb-banner__close" aria-label="Dismiss" onClick={() => setBanner(null)}><Icon name="close" size={14} /></button>
             </div>
           )}
+          {test && (
+            <TestWidget
+              graph={graph} flowName={name} startAt={test.startAt} runKey={test.key}
+              onTrace={setTrace} onGoTo={goTo} onClose={closeTest} onRestart={() => setTest((t) => t && { ...t, key: t.key + 1 })}
+            />
+          )}
           {graph.steps.length === 1 && !picker && (
             <div className="fb-empty">Press <b>Add step</b> under Start to begin. Each button and branch gets its own path.</div>
           )}
@@ -206,19 +228,13 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit }: Props) 
 
         {panel === 'step' && sel && (
           <Inspector
-            key={sel.id} step={sel} issues={issues.filter((i) => i.stepId === sel.id)}
+            key={sel.id} step={sel} issues={shownIssues.filter((i) => i.stepId === sel.id)}
             onChange={(fn) => setGraph((g) => updateStep(g, sel.id, fn))}
             onRemoveOut={(outId) => removeOut(sel.id, outId)}
             onDelete={() => deleteStep(sel.id)} onClose={() => select(null)} onTestFrom={() => startTest(sel.id)}
           />
         )}
-        {panel === 'issues' && <IssuesPanel graph={graph} issues={issues} onGoTo={goTo} onClose={() => setPanel(null)} />}
-        {panel === 'test' && (
-          <TestPanel
-            graph={graph} flowName={name} startAt={test.startAt} runKey={test.key}
-            onTrace={setTrace} onGoTo={(id) => { goTo(id); setPanel('test') }} onClose={closeTest} onRestart={() => setTest((t) => ({ ...t, key: t.key + 1 }))}
-          />
-        )}
+        {panel === 'issues' && <IssuesPanel graph={graph} issues={shownIssues} onGoTo={goTo} onClose={() => setPanel(null)} />}
       </div>
 
       <div ref={pickerAnchor} className="fb-picker-anchor" style={{ left: picker?.at.x ?? 0, top: (picker?.at.y ?? 0) - 4 }} />
@@ -296,5 +312,16 @@ function IssuesPanel({ graph, issues, onGoTo, onClose }: { graph: Graph; issues:
         })}
       </div>
     </aside>
+  )
+}
+
+// ---------- layout switch ----------
+
+/** Shows the same draft as a top-to-bottom tree or on the free drag-anywhere canvas. */
+export function LayoutSwitch({ value, onChange }: { value: FlowsVariant; onChange: (l: FlowsVariant) => void }) {
+  return (
+    <div className="fb-layout-switch" aria-label="Layout">
+      <Tabs variant="filled" tabs={[{ value: 'tree', label: 'Tree' }, { value: 'free', label: 'Free' }]} value={value} onChange={(v) => onChange(v as FlowsVariant)} />
+    </div>
   )
 }

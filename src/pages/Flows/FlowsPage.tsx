@@ -12,7 +12,7 @@ import { ListRadio } from '../../components/List'
 import { PageBar } from '../SharedInboxes/SharedInboxesPage'
 import { FlowBuilder } from './FlowBuilder'
 import { FlowBuilder as FreeFlowBuilder } from './free/FlowBuilder'
-import { customFields, fieldTypeIcon, fieldTypeLabel, sameGraph, seedFlows, templateGraph, templates, uid, validate } from './model'
+import { sameGraph, seedFlows, templateGraph, templates, uid, validate } from './model'
 import type { Flow, TemplateId } from './model'
 import './FlowBuilder.css'
 
@@ -27,6 +27,9 @@ export function FlowsPage({ variant = 'tree' }: { variant?: FlowsVariant }) {
   const [flows, setFlowsState] = useState<Flow[]>(store)
   const setFlows = (fn: (f: Flow[]) => Flow[]) => setFlowsState((f) => (store = fn(f)))
   const [openId, setOpenId] = useState<string | null>(null)
+  // Which builder an open flow shows in; the switch in the builder's top bar changes it and keeps the draft.
+  const [layout, setLayout] = useState<FlowsVariant>(variant)
+  const [switched, setSwitched] = useState(false)
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<Flow | null>(null)
 
@@ -35,14 +38,14 @@ export function FlowsPage({ variant = 'tree' }: { variant?: FlowsVariant }) {
 
   const open = flows.find((f) => f.id === openId)
   if (open) {
-    const Builder = variant === 'free' ? FreeFlowBuilder : FlowBuilder
+    const Builder = layout === 'free' ? FreeFlowBuilder : FlowBuilder
     return (
       <Builder
-        key={open.id} flow={open}
+        key={`${open.id}-${layout}`} flow={open} layout={layout} switched={switched} onLayout={(l) => { setSwitched(true); setLayout(l) }}
         onDraft={(draft, name) => patch(open.id, { draft, name })}
         onSave={(graph, name) => patch(open.id, { saved: graph, draft: graph, name, editedAt: today() })}
         onTurnOn={() => turnOn(open.id, true)}
-        onExit={() => setOpenId(null)}
+        onExit={() => { setOpenId(null); setSwitched(false) }}
       />
     )
   }
@@ -76,21 +79,6 @@ export function FlowsPage({ variant = 'tree' }: { variant?: FlowsVariant }) {
             { key: 'edited', header: 'Last saved', width: '18%', render: (f) => (f.saved ? f.editedAt : '—') },
           ]}
         />
-
-        <section className="fl-fields" aria-label="Custom fields">
-          <div className="fl-fields__head">
-            <div><h3>Custom fields on Chat-Support</h3><p>Conditions can check these, and Buttons and Question steps can save answers into them.</p></div>
-          </div>
-          <Table
-            aria-label="Custom fields" rows={customFields} getRowId={(f) => f.id}
-            columns={[
-              { key: 'label', header: 'Field', render: (f) => <span className="fl-name"><Icon name={fieldTypeIcon[f.type]} size={16} />{f.label}</span> },
-              { key: 'type', header: 'Type', width: '14%', render: (f) => fieldTypeLabel[f.type] },
-              { key: 'options', header: 'Options', render: (f) => f.options?.join(', ') ?? '—' },
-              { key: 'scope', header: 'Saved on', width: '14%', render: (f) => f.scope },
-            ]}
-          />
-        </section>
       </div>
 
       {creating && <CreateFlowModal onClose={() => setCreating(false)} onCreate={(name, t) => {

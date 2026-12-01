@@ -1,13 +1,13 @@
 // The flow canvas: pan (drag the background or scroll), zoom (⌘/Ctrl + scroll, pinch, or the controls), drag steps around, click to select.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { Icon } from '../../../icons/Icon'
 import { Avatar } from '../../../components/Avatar'
 import { Tooltip } from '../../../components/Tooltip'
-import { agentById, describeCondition, describeRoute, fieldById, fieldTypeIcon, isEnding, stepMeta } from '../model'
+import { agentById, describeCondition, describeRoute, describeRule, rulesOf, fieldById, fieldTypeIcon, isEnding, stepMeta, collides, footprint } from '../model'
 import type { Graph, Issue, Step } from '../model'
 
-export const NODE_W = 280
+export const NODE_W = 300 // card width, as in Figma (22:40)
 const IN_Y = 24 // where edges enter a step: the middle of its header
 const MIN_K = 0.3
 const MAX_K = 1.75
@@ -36,10 +36,16 @@ type Props = {
   apiRef: RefObject<CanvasApi | null>
 }
 
+/** Dot spacing on the canvas, in canvas units; dragged cards snap to it. */
+const GRID = 20
+
 export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onAdd, pendingAdd, issues, showErrors, trace, measures, onMeasure, apiRef }: Props) {
   const wrap = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>({ x: 80, y: 120, k: 1 })
   const viewRef = useRef(view)
+  // Latest graph and card heights, for settling a dropped card (the drag handlers outlive a render).
+  const latest = useRef({ graph, measures })
+  latest.current = { graph, measures }
   viewRef.current = view
   const [dragging, setDragging] = useState<'pan' | 'node' | null>(null)
 
@@ -125,15 +131,40 @@ export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onA
       moved = true
       setDragging('node')
       const k = viewRef.current.k
-      onMove(s.id, Math.round(x0 + (ev.clientX - sx) / k), Math.round(y0 + (ev.clientY - sy) / k))
+      // Snap the card's top-left corner to the dot grid; hold Option/Alt to place it freely.
+      const snap = (v: number) => (ev.altKey ? Math.round(v) : Math.round(v / GRID) * GRID)
+      onMove(s.id, snap(x0 + (ev.clientX - sx) / k), snap(y0 + (ev.clientY - sy) / k))
     }
-    const up = () => {
+    const up = (ev: PointerEvent) => {
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up)
       setDragging(null)
+      if (moved && !ev.altKey) settle(s.id)
       if (moved) onMoveEnd?.()
       else onSelect(s.id)
     }
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
+  }
+
+  /** A card dropped on top of another slides to the nearest free grid spot, keeping one grid step clear. Other cards never move. */
+  const settle = (id: string) => {
+    const { graph: g, measures: m } = latest.current
+    const me = g.steps.find((x) => x.id === id)
+    if (!me) return
+    // Cards and their "Add next step" pills both count, in both directions.
+    const fp = (x: Step) => footprint(x, m[x.id]?.h ?? 120, m[x.id]?.outs)
+    const others = g.steps.filter((x) => x.id !== id).map(fp)
+    const clear = (x: number, y: number) => { const mine = fp({ ...me, x, y }); return others.every((o) => !collides(mine, o, GRID)) }
+    if (clear(me.x, me.y)) return
+    // Nearest spot first: rings of grid steps around where it was dropped.
+    for (let r = 1; r <= 60; r++) {
+      const spots: [number, number][] = []
+      for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r) spots.push([dx, dy])
+      spots.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]))
+      for (const [dx, dy] of spots) {
+        const x = me.x + dx * GRID, y = me.y + dy * GRID
+        if (clear(x, y)) { onMove(id, x, y); return }
+      }
+    }
   }
 
   const addAt = (t: AddTarget, e: React.MouseEvent) => {
@@ -167,12 +198,15 @@ export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onA
     }
   }
 
-  const grid = 20 * view.k
+  // Zoomed out, the dots would crowd into a dark texture: keep them at least 16px apart and fade them.
+  let grid = GRID * view.k
+  while (grid < 16) grid *= 2
+  const dot = `color-mix(in srgb, var(--slateBorderDefault) ${Math.round(Math.min(1, Math.max(0.35, view.k)) * 70)}%, transparent)`
   return (
     <div
       ref={wrap}
       className={`fb-canvas${dragging ? ` is-${dragging}` : ''}${showErrors ? ' show-errors' : ''}`}
-      style={{ backgroundSize: `${grid}px ${grid}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
+      style={{ backgroundSize: `${grid}px ${grid}px`, backgroundPosition: `${view.x - grid / 2}px ${view.y - grid / 2}px`, backgroundImage: `radial-gradient(${dot} 1px, transparent 1.2px)` }}
       onPointerDown={startPan}
     >
       <div className="fb-world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
@@ -289,8 +323,15 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
           d.text?.trim() ? <div className="fb-bubble">{d.text}</div> : <div className="fb-bubble is-empty">{s.type === 'message' ? 'Write a message…' : 'Write a question…'}</div>
         )}
         {s.type === 'condition' && (
-          <div className={`fb-rule${d.field ? '' : ' is-empty'}`}>
-            {d.field ? <><Icon name={fieldTypeIcon[fieldById(d.field)!.type]} size={14} /><span>{describeCondition(d)}</span></> : 'Pick a field to check…'}
+          <div className="fb-rules">
+            {rulesOf(d).map((r, n) => (
+              <Fragment key={r.id ?? n}>
+                {n > 0 && <span className="fb-rules__join">{d.match === 'any' ? 'or' : 'and'}</span>}
+                <div className={`fb-rule${r.field ? '' : ' is-empty'}`}>
+                  {r.field ? <><Icon name={fieldTypeIcon[fieldById(r.field)!.type]} size={14} /><span>{describeRule(r)}</span></> : 'Pick a field to check…'}
+                </div>
+              </Fragment>
+            ))}
           </div>
         )}
         {s.type === 'aiAgent' && (
@@ -301,7 +342,7 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
         )}
         {s.type === 'assign' && <RouteSummary mode={d.mode} ids={d.agents ?? []} />}
         {s.type === 'end' && <div className="fb-line">{d.text?.trim() ? `“${d.text}”` : 'Closes the chat'}</div>}
-        {field && (s.type === 'buttons' || s.type === 'question') && (
+        {field && s.type === 'question' && (
           <div className="fb-meta"><Icon name="save" size={14} /><span>Saves to <b>{field.label}</b></span></div>
         )}
       </div>
@@ -320,6 +361,10 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
         </div>
       )}
       {meta.ending && <div className="fb-step__end"><Icon name="tick" size={14} />Ends this branch</div>}
+      {/* Buttons (Figma 22:40): where the reply is saved sits in its own footer, after the options */}
+      {field && s.type === 'buttons' && (
+        <div className="fb-step__saved">Reply saved to<span className="fb-field-chip"><Icon name={fieldTypeIcon[field.type]} size={14} />{field.label}</span></div>
+      )}
     </div>
   )
 }

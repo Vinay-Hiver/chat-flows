@@ -1,5 +1,5 @@
 // The right panel for the selected step. Every change applies straight away (no Save/Cancel inside the panel).
-import { useRef, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Icon } from '../../icons/Icon'
 import { Button } from '../../components/Button'
@@ -12,8 +12,9 @@ import type { DropdownOption } from '../../components/Dropdown/Dropdown'
 import { Radio, RadioGroup } from '../../components/Radio'
 import { Tag } from '../../components/Tag'
 import { Tooltip } from '../../components/Tooltip'
-import { agents, agentById, customFields, describeCondition, fieldById, fieldTypeIcon, fieldTypeLabel, needsValue, operatorLabel, operatorsFor, stepMeta, uid } from './model'
-import type { Issue, Operator, RouteMode, Step, StepData } from './model'
+import { CustomFieldSheet } from './CustomFieldForm'
+import { activeFields, agents, agentById, describeCondition, fieldById, fieldTypeIcon, fieldTypeLabel, fromRules, MAX_RULES, needsValue, operatorLabel, operatorsFor, rulesOf, stepMeta, uid, useCustomFields } from './model'
+import type { Issue, Operator, RouteMode, Rule, Step, StepData } from './model'
 
 type Props = {
   step: Step
@@ -28,7 +29,14 @@ type Props = {
 export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onClose, onTestFrom }: Props) {
   const meta = stepMeta[step.type]
   const setData = (patch: Partial<StepData>) => onChange((s) => ({ ...s, data: { ...s.data, ...patch } }))
-  const errors = issues.filter((i) => i.severity === 'error')
+  // Several open ends on one step read as one line, not a wall of red.
+  const openEnds = issues.filter((i) => i.severity === 'error' && i.outId)
+  const errors = [
+    ...issues.filter((i) => i.severity === 'error' && !i.outId),
+    ...(openEnds.length > 1
+      ? [{ ...openEnds[0], message: `${openEnds.length} ${step.type === 'buttons' ? 'buttons' : 'branches'} lead nowhere. Add a next step or an ending under each one.` }]
+      : openEnds),
+  ]
   const warnings = issues.filter((i) => i.severity === 'warning')
 
   return (
@@ -190,35 +198,65 @@ function ButtonsEditor({ step, onChange, onRemoveOut, setData }: { step: Step; o
 // ---------- Condition ----------
 
 function ConditionEditor({ data, setData }: { data: StepData; setData: (p: Partial<StepData>) => void }) {
-  const f = fieldById(data.field)
-  const ops = f ? operatorsFor[f.type] : []
+  const rules = rulesOf(data)
+  const any = data.match === 'any'
+  const setRules = (next: Rule[]) => setData(fromRules(next))
+  const setRule = (n: number, p: Partial<Rule>) => setRules(rules.map((r, i) => (i === n ? { ...r, ...p } : r)))
+  const unknown = [...new Set(rules.map((r) => fieldById(r.field)?.label).filter(Boolean))]
   return (
     <>
       <p className="fb-help">Branches on what Omni already knows about the visitor: their contact, account and chat fields.</p>
-      <SelectField
-        label="Field" placeholder="Pick a field" value={data.field}
-        options={customFields.map((c) => ({ value: c.id, label: c.label, description: `${fieldTypeLabel[c.type]} · ${c.scope} field`, icon: fieldTypeIcon[c.type] }))}
-        onChange={(field) => { const nf = fieldById(field)!; setData({ field, op: operatorsFor[nf.type][0], value: '' }) }}
-        searchable
-      />
-      {f && (
-        <SelectField label="Condition" value={data.op} options={ops.map((o) => ({ value: o, label: operatorLabel[o] }))} onChange={(op) => setData({ op: op as Operator })} />
+      {rules.length > 1 && (
+        <Section label="True when">
+          <RadioGroup name="match" value={any ? 'any' : 'all'} onChange={(v) => setData({ match: v as 'all' | 'any' })}>
+            <Radio value="all" label="All of these conditions are met" />
+            <Radio value="any" label="Any one of these is met" />
+          </RadioGroup>
+        </Section>
       )}
-      {f && needsValue(data.op) && (
-        f.type === 'dropdown' ? (
-          <SelectField label="Value" placeholder="Pick a value" value={data.value} options={f.options!.map((o) => ({ value: o, label: o }))} onChange={(value) => setData({ value })} />
-        ) : (
-          <Input
-            label="Value" size="md" fullWidth type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
-            prefix={f.id === 'mrr' ? '$' : undefined} placeholder={f.type === 'number' ? '1000' : 'Value'}
-            value={data.value ?? ''} error={!data.value?.trim()} onChange={(e) => setData({ value: e.target.value })}
-          />
-        )
+      <div className="fb-rule-list">
+        {rules.map((r, n) => {
+          const f = fieldById(r.field)
+          return (
+            <Fragment key={r.id ?? n}>
+              {n > 0 && <span className="fb-rule-join">{any ? 'or' : 'and'}</span>}
+              <div className="fb-rule-edit">
+                {rules.length > 1 && (
+                  <div className="fb-rule-edit__head">
+                    <span>Condition {n + 1}</span>
+                    <Button variant="ghost" size="xs" iconOnly aria-label={`Remove condition ${n + 1}`} title="Remove" onClick={() => setRules(rules.filter((_, i) => i !== n))}><Icon name="close" size={14} /></Button>
+                  </div>
+                )}
+                <SelectField
+                  label="Field" placeholder="Pick a field" value={r.field}
+                  options={activeFields().map((c) => ({ value: c.id, label: c.label, description: `${fieldTypeLabel[c.type]} · ${c.scope} field`, icon: fieldTypeIcon[c.type] }))}
+                  onChange={(field) => { const nf = fieldById(field)!; setRule(n, { field, op: operatorsFor[nf.type][0], value: '' }) }}
+                  searchable
+                />
+                {f && <SelectField label="Condition" value={r.op} options={operatorsFor[f.type].map((o) => ({ value: o, label: operatorLabel[o] }))} onChange={(op) => setRule(n, { op: op as Operator })} />}
+                {f && needsValue(r.op) && (
+                  f.type === 'dropdown' ? (
+                    <SelectField label="Value" placeholder="Pick a value" value={r.value} options={f.options!.map((o) => ({ value: o, label: o }))} onChange={(value) => setRule(n, { value })} />
+                  ) : (
+                    <Input
+                      label="Value" size="md" fullWidth type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
+                      prefix={f.id === 'mrr' ? '$' : undefined} placeholder={f.type === 'number' ? '1000' : 'Value'}
+                      value={r.value ?? ''} onChange={(e) => setRule(n, { value: e.target.value })}
+                    />
+                  )
+                )}
+              </div>
+            </Fragment>
+          )
+        })}
+      </div>
+      {rules.length < MAX_RULES && (
+        <Button variant="ghost" size="sm" iconLeft={<Icon name="add" size={16} />} onClick={() => setRules([...rules, { id: uid('r') }])}>Add condition</Button>
       )}
-      {f && (
+      {unknown.length > 0 && (
         <div className="fb-explain">
           <div><span className="fb-explain__tag is-true">True</span>Visitors where <b>{describeCondition(data)}</b></div>
-          <div><span className="fb-explain__tag">Otherwise</span>Everyone else, including visitors whose {f.label} we don’t know (for example anonymous visitors)</div>
+          <div><span className="fb-explain__tag">Otherwise</span>Everyone else, including visitors whose {unknown.join(' or ')} we don’t know (for example anonymous visitors)</div>
         </div>
       )}
     </>
@@ -228,14 +266,22 @@ function ConditionEditor({ data, setData }: { data: StepData; setData: (p: Parti
 // ---------- Shared fields ----------
 
 function SaveToField({ value, types, onChange }: { value?: string; types: ('dropdown' | 'text' | 'number' | 'date')[]; onChange: (v: string | undefined) => void }) {
-  const list = customFields.filter((c) => types.includes(c.type))
+  useCustomFields()
+  const [creating, setCreating] = useState(false)
+  const list = activeFields().filter((c) => types.includes(c.type))
   return (
     <Section label="Save the answer to a custom field" hint="Optional">
       <SelectField
         placeholder="Don’t save" value={value ?? 'none'}
-        options={[{ value: 'none', label: 'Don’t save', icon: 'close' }, ...list.map((c) => ({ value: c.id, label: c.label, description: `${fieldTypeLabel[c.type]} · ${c.scope} field`, icon: fieldTypeIcon[c.type] }))]}
-        onChange={(v) => onChange(v === 'none' ? undefined : v)}
+        options={[
+          { value: 'none', label: 'Don’t save', icon: 'close' },
+          ...list.map((c) => ({ value: c.id, label: c.label, description: `${fieldTypeLabel[c.type]} · ${c.scope} field`, icon: fieldTypeIcon[c.type] })),
+          { value: '__new', label: 'Create a new field', icon: 'add' },
+        ]}
+        onChange={(v) => { if (v === '__new') setCreating(true); else onChange(v === 'none' ? undefined : v) }}
       />
+      {/* A field made here also lands in Chat-Support › Custom fields; this step then saves into it. */}
+      {creating && <CustomFieldSheet types={types} onClose={() => setCreating(false)} onCreated={(f) => { setCreating(false); onChange(f.id) }} />}
       <p className="fb-help fb-help--tight">Agents always see the answer at the top of the chat, saved or not.</p>
     </Section>
   )

@@ -1,13 +1,25 @@
 // Chat Flows (Product Spec: Chat Flows in Omni, PRD-chat-flows.md).
 // A flow is a tree: every step has outputs ("outs"), and each output points at one next step or at nothing yet.
 // Steps without outputs (AI agent, Assign, End) are endings. A flow can only be saved when every output leads somewhere.
+import { useSyncExternalStore } from 'react'
 import type { IconName } from '../../icons/iconData'
 import type { AvatarColor } from '../../components/Avatar/Avatar'
 
 // ---------- Custom fields of the Chat-Support inbox ----------
 
 export type FieldType = 'dropdown' | 'text' | 'number' | 'date'
-export type CustomField = { id: string; label: string; type: FieldType; options?: string[]; /** Where Omni keeps it. */ scope: 'Contact' | 'Chat' }
+export type CustomField = {
+  id: string; label: string; type: FieldType; options?: string[]; /** Where Omni keeps it. */ scope: 'Contact' | 'Chat'
+  description?: string
+  /** Show the description to agents as an info icon next to the field. */
+  showInfo?: boolean
+  /** Off: hidden from agents and from the flow builder's pickers, but kept. Default on. */
+  enabled?: boolean
+  /** Text fields only: guides AI-filled values. */
+  aiPrompt?: string
+  /** Set when the field is created from the side sheet. */
+  availability?: { ticketsOnly: boolean; ticketForms: boolean; webForms: boolean }
+}
 
 /** The custom fields saved on the Chat-Support inbox. Conditions read them; Buttons and Question steps can save answers into them. */
 export const customFields: CustomField[] = [
@@ -16,9 +28,33 @@ export const customFields: CustomField[] = [
   { id: 'mrr', label: 'MRR (USD)', type: 'number', scope: 'Contact' },
   { id: 'accountNumber', label: 'Account number', type: 'text', scope: 'Chat' },
   { id: 'renewalDate', label: 'Contract renewal date', type: 'date', scope: 'Contact' },
-  { id: 'reason', label: 'Reason for contact', type: 'dropdown', options: ['Billing', 'Existing project', 'New installation', 'Something else'], scope: 'Chat' },
+  { id: 'topic', label: 'Topic', type: 'dropdown', options: ['Delivery', 'Returns'], scope: 'Chat' },
+  { id: 'country', label: 'Country', type: 'dropdown', options: ['India', 'United States'], scope: 'Contact' },
+  { id: 'reason', label: 'Reason for contact', type: 'dropdown', options: ['Billing', 'Refund', 'Existing project', 'New installation', 'Something else'], scope: 'Chat' },
 ]
 export const fieldById = (id?: string) => customFields.find((f) => f.id === id)
+/** Fields that are switched on: the ones conditions and "save the answer" can pick. */
+export const activeFields = () => customFields.filter((f) => f.enabled !== false)
+
+// The list lives in this module and changes in place, so every import sees new fields. Pages re-render through useCustomFields().
+let fieldsVersion = 0
+const fieldListeners = new Set<() => void>()
+const fieldsChanged = () => { fieldsVersion++; fieldListeners.forEach((l) => l()) }
+export function addCustomField(f: Omit<CustomField, 'id'>): CustomField {
+  const field: CustomField = { ...f, id: uid('cf'), enabled: true }
+  customFields.push(field)
+  fieldsChanged()
+  return field
+}
+export function setFieldEnabled(id: string, on: boolean) {
+  const f = customFields.find((x) => x.id === id)
+  if (f) { f.enabled = on; fieldsChanged() }
+}
+/** Re-renders the caller whenever a field is added or switched on/off. */
+export function useCustomFields() {
+  useSyncExternalStore((l) => { fieldListeners.add(l); return () => fieldListeners.delete(l) }, () => fieldsVersion)
+  return customFields
+}
 export const fieldTypeLabel: Record<FieldType, string> = { dropdown: 'Dropdown', text: 'Text', number: 'Number', date: 'Date' }
 export const fieldTypeIcon: Record<FieldType, IconName> = { dropdown: 'dropdownrepresentation', text: 'text', number: 'hashnumber', date: 'calander' }
 
@@ -59,13 +95,27 @@ export type StepData = {
   text?: string
   /** Custom field the answer is saved to (Buttons, Question). */
   saveTo?: string
-  /** Condition. */
+  /** Condition: the first rule lives here; any further rules are in `more`, combined by `match`. */
   field?: string
   op?: Operator
   value?: string
+  more?: Rule[]
+  /** "all": every rule must hold (AND). "any": one is enough (OR). Default "all". */
+  match?: 'all' | 'any'
   /** Assign, and the AI agent's handover. */
   mode?: RouteMode
   agents?: string[]
+}
+
+/** One check inside a Condition step. */
+export type Rule = { id?: string; field?: string; op?: Operator; value?: string }
+export const MAX_RULES = 5
+/** Every rule of a Condition step, first one included. */
+export const rulesOf = (d: StepData): Rule[] => [{ id: 'first', field: d.field, op: d.op, value: d.value }, ...(d.more ?? [])]
+/** Writes a list of rules back: the first into field/op/value, the rest into `more`. */
+export const fromRules = (rules: Rule[]): Partial<StepData> => {
+  const [first, ...rest] = rules.length ? rules : [{}]
+  return { field: first.field, op: first.op, value: first.value, more: rest }
 }
 
 export type Step = { id: string; type: StepType; x: number; y: number; data: StepData; outs: Out[] }
@@ -140,9 +190,28 @@ export const removalCount = (g: Graph, id: string) => {
 
 // Used by the free-canvas builder (/normal) only.
 /** Lays the tree out left to right. `heights` are the measured heights of the cards. */
-export const COL = 340
+export const COL = 360 // card width + 60px gap
 const GAP = 36
-export function autoLayout(g: Graph, heights: Record<string, number>): Graph {
+// ---------- Free canvas: the space a card takes up ----------
+
+export type Box = { x1: number; y1: number; x2: number; y2: number }
+/** Width the card takes on the free canvas, and how far an "Add next step" pill reaches past an open port. */
+export const FREE_NODE_W = 300
+export const GHOST_REACH = 270
+/** A card's box, plus a box for the "Add next step" pill beside each port that leads nowhere. */
+export function footprint(s: Step, h: number, ports: Record<string, number> = {}): Box[] {
+  const boxes: Box[] = [{ x1: s.x, y1: s.y, x2: s.x + FREE_NODE_W, y2: s.y + h }]
+  for (const o of s.outs) {
+    const oy = ports[o.id]
+    if (!o.to && oy != null) boxes.push({ x1: s.x + FREE_NODE_W, y1: s.y + oy - 20, x2: s.x + FREE_NODE_W + GHOST_REACH, y2: s.y + oy + 20 })
+  }
+  return boxes
+}
+/** True when any of `a` comes within `gap` of any of `b`. */
+export const collides = (a: Box[], b: Box[], gap = 20) =>
+  a.some((p) => b.some((q) => p.x1 < q.x2 + gap && q.x1 < p.x2 + gap && p.y1 < q.y2 + gap && q.y1 < p.y2 + gap))
+
+export function autoLayout(g: Graph, heights: Record<string, number>, ports: Record<string, Record<string, number>> = {}): Graph {
   const pos: Record<string, { x: number; y: number }> = {}
   const h = (id: string) => heights[id] ?? 120
   const span = (id: string): number => {
@@ -167,7 +236,18 @@ export function autoLayout(g: Graph, heights: Record<string, number>): Graph {
   const start = g.steps.find((s) => s.type === 'start')
   if (!start) return g
   place(start.id, 0, 0)
-  return { steps: g.steps.map((s) => (pos[s.id] ? { ...s, ...pos[s.id] } : s)) }
+  // Land on the free canvas's 20px dot grid, the same grid dragged cards snap to.
+  const snap = (v: number) => Math.round(v / 20) * 20
+  const laid = g.steps.map((s) => (pos[s.id] ? { ...s, x: snap(pos[s.id].x), y: snap(pos[s.id].y) } : { ...s }))
+  // Nothing may sit on another card or on an "Add next step" pill: left to right, top to bottom, move a card down until it's clear.
+  const placed: Box[][] = []
+  const order = [...laid].sort((a, b) => a.x - b.x || a.y - b.y)
+  for (const s of order) {
+    let guard = 0
+    while (placed.some((p) => collides(footprint(s, h(s.id), ports[s.id]), p)) && guard++ < 400) s.y += 20
+    placed.push(footprint(s, h(s.id), ports[s.id]))
+  }
+  return { steps: laid }
 }
 
 // ---------- Validation ----------
@@ -205,9 +285,13 @@ export function validate(g: Graph): Issue[] {
       }
     }
     if (s.type === 'condition') {
-      const f = fieldById(d.field)
-      if (!f) issues.push({ stepId: s.id, severity: 'error', message: 'Pick the field this condition checks.' })
-      else if (needsValue(d.op) && !d.value?.toString().trim()) issues.push({ stepId: s.id, severity: 'error', message: `Pick the value ${f.label} is compared with.` })
+      const rules = rulesOf(d)
+      rules.forEach((r, n) => {
+        const which = rules.length > 1 ? `Condition ${n + 1}: ` : ''
+        const f = fieldById(r.field)
+        if (!f) issues.push({ stepId: s.id, severity: 'error', message: `${which}pick the field it checks.` })
+        else if (needsValue(r.op) && !r.value?.toString().trim()) issues.push({ stepId: s.id, severity: 'error', message: `${which}pick the value ${f.label} is compared with.` })
+      })
     }
     if (s.type === 'assign') {
       const n = (d.agents ?? []).filter(agentById).length
@@ -229,12 +313,16 @@ export function describeRoute(mode: RouteMode | undefined, ids: string[] = []) {
   if (mode === 'one') return names[0]
   return `Round robin · ${names.length <= 3 ? names.join(', ') : `${names.slice(0, 2).join(', ')} +${names.length - 2}`}`
 }
-export function describeCondition(d: StepData) {
-  const f = fieldById(d.field)
+export function describeRule(r: Rule) {
+  const f = fieldById(r.field)
   if (!f) return 'No field picked yet'
-  const v = d.value?.trim()
-  const val = !needsValue(d.op) ? '' : f.type === 'number' && v ? ` ${Number(v).toLocaleString()}` : v ? ` ${v}` : ' …'
-  return `${f.label} ${operatorLabel[d.op ?? 'is']}${val}`
+  const v = r.value?.trim()
+  const val = !needsValue(r.op) ? '' : f.type === 'number' && v ? ` ${Number(v).toLocaleString()}` : v ? ` ${v}` : ' …'
+  return `${f.label} ${operatorLabel[r.op ?? 'is']}${val}`
+}
+/** The whole condition in one line, rules joined by "and" or "or". */
+export function describeCondition(d: StepData) {
+  return rulesOf(d).map(describeRule).join(d.match === 'any' ? ' or ' : ' and ')
 }
 export const conditionOutLabel = (d: StepData) => (fieldById(d.field) ? describeCondition(d) : 'True')
 
@@ -242,6 +330,10 @@ export const conditionOutLabel = (d: StepData) => (fieldById(d.field) ? describe
 
 export type Visitor = { loggedIn: boolean; values: Record<string, string> }
 export function evaluate(d: StepData, visitor: Visitor): boolean {
+  const rules = rulesOf(d)
+  return d.match === 'any' ? rules.some((r) => evaluateRule(r, visitor)) : rules.every((r) => evaluateRule(r, visitor))
+}
+export function evaluateRule(d: Rule, visitor: Visitor): boolean {
   const f = fieldById(d.field)
   if (!f) return false
   const raw = visitor.loggedIn ? visitor.values[f.id]?.trim() ?? '' : ''
@@ -349,7 +441,46 @@ export function seedFlows(): Flow[] {
       { label: 'Something else' },
     ],
   })
+  // Uses only the four fields the real Omni account has: Reason for contact, Account number, Plan and MRR.
+  const triage = graphFrom({
+    type: 'message', data: { text: 'Hi there 👋 Thanks for reaching out.' },
+    next: {
+      type: 'buttons', data: { text: 'What do you need help with?', saveTo: 'reason' },
+      outs: [
+        { label: 'Billing', next: { type: 'question', data: { text: 'What’s your account number?', saveTo: 'accountNumber' }, next: { type: 'assign', data: { mode: 'roundRobin', agents: ['priya', 'rahul'] } } } },
+        { label: 'Refund', next: { type: 'question', data: { text: 'What’s your account number?', saveTo: 'accountNumber' }, next: { type: 'assign', data: { mode: 'one', agents: ['meera'] } } } },
+        { label: 'New installation', next: {
+          type: 'condition', data: { field: 'plan', op: 'is', value: 'Enterprise', more: [{ id: 'r-mrr', field: 'mrr', op: 'gt', value: '1000' }], match: 'any' },
+          outs: [
+            { label: 'True', next: { type: 'assign', data: { mode: 'one', agents: ['karan'] } } },
+            { label: 'Otherwise', next: { type: 'aiAgent', data: { mode: 'one', agents: ['meera'] } } },
+          ],
+        } },
+        { label: 'Anything else', fallback: true, next: { type: 'end', data: { text: 'No problem. We’ll reply by email within a day.' } } },
+      ],
+    },
+  })
+  // An online store: the flow saves the Topic, and checks the Country Omni already knows.
+  const store = graphFrom({
+    type: 'message', data: { text: 'Hi! 👋 How can we help today?' },
+    next: {
+      type: 'buttons', data: { text: 'What’s this about?', saveTo: 'topic' },
+      outs: [
+        { label: 'Delivery', next: { type: 'aiAgent', data: { mode: 'roundRobin', agents: ['priya', 'rahul'] } } },
+        { label: 'Returns', next: {
+          type: 'condition', data: { field: 'country', op: 'is', value: 'India' },
+          outs: [
+            { label: 'True', next: { type: 'assign', data: { mode: 'one', agents: ['karan'] } } },
+            { label: 'Otherwise', next: { type: 'assign', data: { mode: 'roundRobin', agents: ['meera', 'arjun'] } } },
+          ],
+        } },
+        { label: 'Anything else', fallback: true, next: { type: 'end', data: { text: 'We’ll email you within a day.' } } },
+      ],
+    },
+  })
   return [
+    { id: 'f4', name: 'Store help', draft: store, saved: store, live: false, editedAt: '26 Nov 2026' },
+    { id: 'f3', name: 'Support triage', draft: triage, saved: triage, live: false, editedAt: '26 Nov 2026' },
     { id: 'f1', name: 'Homeowners and contractors', draft: live, saved: live, live: true, editedAt: '12 Nov 2026' },
     { id: 'f2', name: 'Billing triage', draft, saved: null, live: false, editedAt: '15 Nov 2026' },
   ]

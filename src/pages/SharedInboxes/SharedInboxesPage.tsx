@@ -19,6 +19,7 @@ import type { Inbox } from './data'
 import { WidgetDesignPage } from '../WidgetDesign/WidgetDesignPage'
 import { ChatCsatPage } from '../ChatCsat/ChatCsatPage'
 import { FlowsPage } from '../Flows/FlowsPage'
+import { CustomFieldsPage } from '../Flows/CustomFieldsPage'
 import type { FlowsVariant } from '../Flows/FlowsPage'
 import { CreateChatInboxPage } from '../CreateChatInbox/CreateChatInboxPage'
 import './SharedInboxesPage.css'
@@ -105,7 +106,7 @@ export function SharedInboxesPage({ channel: initialChannel = 'email', inboxId, 
         onSwitch={(id) => { const next = (lists[open.channel] ?? []).find((i) => i.id === id); if (next) setOpen({ channel: open.channel, inbox: next }) }}
       />
     )
-    content = selected.id === 'widgetDesign' ? <WidgetDesign /> : open.channel === 'chat' && selected.id === 'csat' ? <ChatCsatPage /> : open.channel === 'chat' && selected.id === 'flows' ? <FlowsPage key={flowsVariant} variant={flowsVariant} /> : (
+    content = selected.id === 'widgetDesign' ? <WidgetDesign /> : open.channel === 'chat' && selected.id === 'csat' ? <ChatCsatPage /> : open.channel === 'chat' && selected.id === 'flows' ? <FlowsPage key={flowsVariant} variant={flowsVariant} /> : open.channel === 'chat' && selected.id === 'customFields' ? <CustomFieldsPage /> : (
       <div className="hot-shared-inboxes__page">
         <PageBar title={selected.label} />
         <div className="hot-shared-inboxes__placeholder">{selected.label} page</div>
