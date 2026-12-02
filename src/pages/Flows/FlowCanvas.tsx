@@ -28,7 +28,7 @@ type Pt = { x: number; y: number }
 type Layout = {
   pos: Record<string, Pt & { h: number }>
   links: { outId: string; d: string; arrow: Pt | null }[]
-  chips: (Pt & { outId: string; label: string; kind: 'option' | 'fallback' | 'true' | 'otherwise'; empty: boolean })[]
+  chips: (Pt & { outId: string; label: string; kind: 'option' | 'fallback' | 'true' | 'otherwise'; empty: boolean; catchAll?: boolean })[]
   inserts: (Pt & { t: AddTarget; beforeEnding: boolean })[]
   ghosts: (Pt & { t: AddTarget; outId: string })[]
   ends: (Pt & { id: string })[]
@@ -92,7 +92,7 @@ function layoutTree(g: Graph, heights: Record<string, number>): Layout {
       const child = o.to && stepById(g, o.to)
       const kind = s.type === 'condition' ? (i === 0 ? 'true' : 'otherwise') : o.fallback ? 'fallback' : 'option'
       const label = s.type === 'condition' ? (i === 0 ? 'True' : 'Otherwise') : o.label.trim() || 'Untitled button'
-      L.chips.push({ x: ccx, y: chipY, outId: o.id, label, kind, empty: !child })
+      L.chips.push({ x: ccx, y: chipY, outId: o.id, label, kind, empty: !child, catchAll: s.type === 'buttons' && o.id === s.data.catchAll })
       if (child) {
         const childTop = chipY + AFTER_CHIP
         L.links.push({ outId: o.id, d: elbow(cx, bottom, busY, ccx, childTop - 2), arrow: { x: ccx, y: childTop } })
@@ -242,7 +242,7 @@ export function FlowCanvas({ graph, selectedId, onSelect, onAdd, pendingAdd, iss
 
         {L.chips.map((c) => (
           <span key={`c${c.outId}`} className={`fb-branch is-${c.kind}${c.empty ? ' is-empty' : ''}${trace?.taken.has(c.outId) ? ' is-taken' : ''}`} style={{ left: c.x, top: c.y }} title={c.label}>
-            {c.kind === 'fallback' && <Icon name="text" size={14} />}
+            {(c.kind === 'fallback' || c.catchAll) && <Icon name="text" size={14} />}
             {c.label}
           </span>
         ))}
@@ -377,7 +377,7 @@ function StepCard({ step: s, x, y, selected, errors, warning, active, visited, d
       </div>
       {/* Buttons (Figma 22:40): where the reply is saved sits in its own footer, after the options */}
       {field && s.type === 'buttons' && (
-        <div className="fb-step__saved">Reply saved to<span className="fb-field-chip"><Icon name={fieldTypeIcon[field.type]} size={14} />{field.label}</span></div>
+        <div className="fb-step__saved"><span className="fb-step__saved-label">Reply saved to</span><span className="fb-field-chip" title={field.label}><Icon name={fieldTypeIcon[field.type]} size={14} /><span className="fb-field-chip__label">{field.label}</span></span></div>
       )}
     </div>
   )

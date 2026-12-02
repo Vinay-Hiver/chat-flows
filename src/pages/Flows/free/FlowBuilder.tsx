@@ -1,6 +1,7 @@
 // Full-screen flow builder: canvas in the middle, a right panel for editing the selected step or the issues list,
 // and the real chat widget at the bottom right of the canvas while testing.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { PanelSlot } from '../PanelSlot'
 import { Icon } from '../../../icons/Icon'
 import { Button } from '../../../components/Button'
 import { Modal, ModalText } from '../../../components/Modal'
@@ -14,7 +15,7 @@ import { Inspector } from '../Inspector'
 import { TestWidget } from '../TestPanel'
 import { LayoutSwitch } from '../FlowBuilder'
 import type { FlowsVariant } from '../FlowsPage'
-import { COL, autoLayout, isEnding, newStep, removalCount, removeStep, sameGraph, stepById, stepMeta, stepTitle, subtree, updateStep, validate } from '../model'
+import { COL, autoLayout, connect, copyStep, detachStep, isEnding, newStep, removalCount, removeStep, sameGraph, stepById, stepMeta, stepTitle, subtree, updateStep, validate } from '../model'
 import type { Flow, Graph, Step, StepType } from '../model'
 import '../FlowBuilder.css'
 import './free.css'
@@ -92,12 +93,13 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
   }
   const goTo = (id: string) => { setSelected(id); setPanel('step'); api.current?.focus(id) }
 
-  const addStep = (type: StepType, t: AddTarget) => {
+  const addStep = (type: StepType | 'paste', t: AddTarget) => {
     const parent = stepById(graph, t.stepId)
     if (!parent) return
     const out = parent.outs.find((o) => o.id === t.outId)!
     const oy = measures[parent.id]?.outs[out.id] ?? 60
-    const created = newStep(type, parent.x + COL, parent.y + oy - 24)
+    const created = type === 'paste' ? (copied ? copyStep(copied, parent.x + COL, parent.y + oy - 24) : null) : newStep(type, parent.x + COL, parent.y + oy - 24)
+    if (!created) return
     const old = out.to
     commit((g) => {
       let steps = g.steps
@@ -119,34 +121,39 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
     setPanel('step')
   }
 
+  // Duplicate: copy the step, then place it from any "+" or "Add step" (the picker offers "Paste" at the top).
+  const [copied, setCopied] = useState<Step | null>(null)
+  // Duplicate drops an unconnected copy just below the original; drag a port's dot onto it to wire it in.
+  const duplicate = (id: string) => {
+    const s = stepById(graph, id)
+    if (!s || s.type === 'start') return
+    const h = measures[s.id]?.h ?? 120
+    const copy = copyStep(s, s.x, s.y + h + 40)
+    const hit = (steps: Step[]) => steps.some((o) => Math.abs(o.x - copy.x) < 300 && copy.y < o.y + (measures[o.id]?.h ?? 120) + 20 && copy.y + h + 20 > o.y)
+    let n = 0
+    while (hit(graph.steps) && n++ < 60) copy.y += 20
+    commit((g) => ({ steps: [...g.steps, copy] }))
+    setCopied(s)
+    setSelected(copy.id); setPanel('step')
+    requestAnimationFrame(() => requestAnimationFrame(() => api.current?.focus(copy.id)))
+    setBanner({ tone: 'info', text: `Duplicated “${stepTitle(s)}”. Drag a dot onto it to connect it.`, action: { label: 'Undo', run: undo } })
+  }
+
   const deleteStep = (id: string) => {
     const s = stepById(graph, id)
     if (!s || s.type === 'start') return
-    const n = removalCount(graph, id)
-    const run = () => {
-      commit((g) => removeStep(g, id))
-      setSelected(null); setPanel((p) => (p === 'step' ? null : p)); setConfirm(null)
-      setBanner({ tone: 'info', text: n > 1 ? `Deleted ${n} steps` : 'Step deleted', action: { label: 'Undo', run: undo } })
-    }
-    if (n > 1) setConfirm({ title: 'Delete this branch?', text: `“${stepTitle(s)}” has ${n - 1} step${n > 2 ? 's' : ''} after it. They’ll be deleted too.`, run })
-    else run()
+    // Only this step goes; anything after it stays on the canvas, unconnected, so nothing is lost by accident.
+    commit((g) => detachStep(g, id))
+    setSelected(null); setPanel((p) => (p === 'step' ? null : p))
+    setBanner({ tone: 'info', text: 'Step deleted', action: { label: 'Undo', run: undo } })
   }
 
   const removeOut = (stepId: string, outId: string) => {
     const s = stepById(graph, stepId)
     const out = s?.outs.find((o) => o.id === outId)
     if (!s || !out) return
-    const run = () => {
-      commit((g) => {
-        const gone = new Set(out.to ? subtree(g, out.to) : [])
-        return { steps: g.steps.filter((x) => !gone.has(x.id)).map((x) => (x.id === stepId ? { ...x, outs: x.outs.filter((o) => o.id !== outId) } : x)) }
-      })
-      setConfirm(null)
-    }
-    if (out.to) {
-      const n = subtree(graph, out.to).length
-      setConfirm({ title: `Remove “${out.label || 'Untitled'}”?`, text: `Its branch has ${n} step${n > 1 ? 's' : ''}. They’ll be deleted too.`, run })
-    } else run()
+    // The button goes; what it led to stays on the canvas, unconnected.
+    commit((g) => updateStep(g, stepId, (x) => ({ ...x, outs: x.outs.filter((o) => o.id !== outId), data: x.data.catchAll === outId ? { ...x.data, catchAll: undefined } : x.data })))
   }
 
   const tidy = () => {
@@ -182,6 +189,7 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undo(); return }
       if (typing) return
       if ((e.key === 'Delete' || e.key === 'Backspace') && selected) { e.preventDefault(); deleteStep(selected) }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd' && selected) { e.preventDefault(); duplicate(selected); return }
       if (e.key === 'Escape') { if (picker) setPicker(null); else if (panel === 'step') select(null); else if (test) closeTest() }
     }
     window.addEventListener('keydown', onKey)
@@ -229,15 +237,9 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
             onAdd={(target, at) => setPicker({ target, at })} pendingAdd={picker?.target}
             issues={shownIssues} showErrors={showErrors} trace={test ? trace : undefined}
             measures={measures} onMeasure={onMeasure} apiRef={api}
+            onConnect={(stepId, outId, target) => commit((g) => connect(g, stepId, outId, target))}
           />
-          {banner && (
-            <div className={`fb-banner is-${banner.tone}`} role="status">
-              <Icon name={banner.tone === 'error' ? 'erroricon' : banner.tone === 'success' ? 'rightwithcircle' : 'info'} size={16} />
-              <span>{banner.text}</span>
-              {banner.action && <Button variant="secondary" size="xs" onClick={() => { banner.action!.run(); if (banner.action!.label === 'Undo') setBanner(null) }}>{banner.action.label}</Button>}
-              <button type="button" className="fb-banner__close" aria-label="Dismiss" onClick={() => setBanner(null)}><Icon name="close" size={14} /></button>
-            </div>
-          )}
+          {/* No banner: undo is ⌘/Ctrl+Z, and Save opens the issues list when something needs fixing. */}
           {test && (
             <TestWidget
               graph={graph} flowName={name} startAt={test.startAt} runKey={test.key}
@@ -249,15 +251,18 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
           )}
         </div>
 
+        {/* One slot for the side panel: it slides in when a panel opens; switching steps inside it doesn't replay the slide. */}
+        <PanelSlot show={panel === 'issues' || (panel === 'step' && !!sel)}>
         {panel === 'step' && sel && (
           <Inspector
             key={sel.id} step={sel} issues={shownIssues.filter((i) => i.stepId === sel.id)}
             onChange={(fn) => setGraph((g) => updateStep(g, sel.id, fn))}
             onRemoveOut={(outId) => removeOut(sel.id, outId)}
-            onDelete={() => deleteStep(sel.id)} onClose={() => select(null)} onTestFrom={() => startTest(sel.id)}
+            onDelete={() => deleteStep(sel.id)} onDuplicate={() => duplicate(sel.id)} onClose={() => select(null)} onTestFrom={() => startTest(sel.id)}
           />
         )}
         {panel === 'issues' && <IssuesPanel graph={graph} issues={shownIssues} onGoTo={goTo} onClose={() => setPanel(null)} />}
+        </PanelSlot>
       </div>
 
       <div ref={pickerAnchor} className="fb-picker-anchor" style={{ left: picker?.at.x ?? 0, top: (picker?.at.y ?? 0) - 4 }} />
@@ -283,9 +288,19 @@ const groups: { label: string; types: StepType[] }[] = [
   { label: 'End the branch', types: ['aiAgent', 'assign', 'end'] },
 ]
 
-function BlockPicker({ insert, onPick }: { insert: boolean; onPick: (t: StepType) => void }) {
+function BlockPicker({ insert, onPick, copied }: { insert: boolean; onPick: (t: StepType | 'paste') => void; copied?: Step | null }) {
+  // A duplicated step can go anywhere a new one can (an ending only at the end of a branch).
+  const canPaste = copied && !(insert && isEnding(copied.type))
   return (
     <div className="fb-picker" role="menu" aria-label="Add a step">
+      {canPaste && (
+        <div className="fb-picker__group">
+          <div className="fb-picker__label">Copied</div>
+          <div className={`fb-picker__row tone-${stepMeta[copied.type].tone}`}>
+            <ListItem compact label={`Paste ${stepMeta[copied.type].label}`} description={stepTitle(copied)} leading={<ListIcon name={stepMeta[copied.type].icon} background />} onClick={() => onPick('paste')} />
+          </div>
+        </div>
+      )}
       {groups.map((g) => {
         const list = g.types.filter((t) => !(insert && isEnding(t)))
         return (

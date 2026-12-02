@@ -9,7 +9,7 @@ import { Button } from '../../components/Button'
 import { Input } from '../../components/Input'
 import { Switch } from '../../components/Switch'
 import { SelectField } from './Inspector'
-import { agentById, customFields, describeCondition, describeRoute, evaluate, fieldById, firstName, rulesOf, stepById } from './model'
+import { agentById, customFields, describeCondition, describeRoute, evaluate, catchAllOut, fieldById, firstName, matchOption, rulesOf, stepById } from './model'
 import type { Graph, Out, Step, Visitor } from './model'
 import type { TestTrace } from './FlowCanvas'
 import { loadSettings } from '../WidgetDesign/widgetSettings'
@@ -22,7 +22,7 @@ type Item =
   | { kind: 'bot'; text: string }
   | { kind: 'visitor'; text: string }
   | { kind: 'choices'; stepId: string; options: Out[]; picked?: string }
-  | { kind: 'system'; text: string; detail?: string; tone?: 'ok' | 'info' }
+  | { kind: 'system'; text: string; detail?: string; tone?: 'ok' | 'info'; /** What the visitor sees, as a divider. Without it, nothing shows in the widget. */ visitor?: string }
   | { kind: 'stuck'; stepId: string; text: string }
   | { kind: 'summary'; answers: { q: string; a: string }[]; path: string[]; ending: string }
 
@@ -43,7 +43,8 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
   const [visitor, setVisitor] = useState<Visitor>(defaultVisitor)
   const [showVisitor, setShowVisitor] = useState(false)
   const [items, setItems] = useState<Item[]>([])
-  const [waiting, setWaiting] = useState<{ stepId: string; type: 'buttons' | 'question'; misses: number } | null>(null)
+  // `confirm`: we asked "Did you mean …?" about one option (outId) and wait for Yes or No.
+  const [waiting, setWaiting] = useState<{ stepId: string; type: 'buttons' | 'question' | 'confirm'; misses: number; outId?: string } | null>(null)
   const [typing, setTyping] = useState(false)
   const [draft, setDraft] = useState('')
   const graphRef = useRef(graph)
@@ -111,7 +112,7 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
         break
       }
       case 'aiAgent':
-        push({ kind: 'system', tone: 'ok', text: 'Handed to the AI agent', detail: `With ${r.answers.length} answer${r.answers.length === 1 ? '' : 's'} as context. If it hands over: ${describeRoute(d.mode, d.agents)}.` })
+        push({ kind: 'system', tone: 'ok', visitor: 'AI Agent has joined the conversation', text: 'Handed to the AI agent', detail: `With ${r.answers.length} answer${r.answers.length === 1 ? '' : 's'} as context. If it hands over: ${describeRoute(d.mode, d.agents)}.` })
         finish('AI agent')
         publish(id)
         break
@@ -131,14 +132,15 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
             detail = `Rotates among ${ids.map(firstName).join(', ')}${online.length < ids.length ? `, skipping ${ids.filter((x) => !agentById(x)!.online).map(firstName).join(', ')} (away)` : ''}.`
           }
         }
-        push({ kind: 'system', tone: 'ok', text, detail })
+        const person = text.startsWith('Assigned to ') ? text.replace('Assigned to ', '').replace(' (round robin)', '') : null
+        push({ kind: 'system', tone: 'ok', text, detail, visitor: person ? `${person} has joined the conversation` : 'Connecting you with our support team' })
         finish(text)
         publish(id)
         break
       }
       case 'end':
         if (d.text?.trim()) push({ kind: 'bot', text: d.text })
-        push({ kind: 'system', tone: 'ok', text: 'Chat closed by the flow' })
+        push({ kind: 'system', tone: 'ok', text: 'Chat closed by the flow', visitor: 'Conversation Closed' })
         finish('Closed by the flow')
         publish(id)
         break
@@ -169,19 +171,50 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
     if (f) { r.values[f.id] = value; r.known.add(f.id) }
   }
 
+  const YES: Out = { id: '__yes', label: 'Yes', to: null }
+  const NO: Out = { id: '__no', label: 'No', to: null }
+  const settleChoices = (stepId: string, picked: string) => setItems((l) => l.map((it) => (it.kind === 'choices' && it.stepId === stepId && !it.picked ? { ...it, picked } : it)))
+
   const pick = (stepId: string, out: Out) => {
     const s = stepById(graphRef.current, stepId)
     if (!s || waiting?.stepId !== stepId) return
-    setItems((l) => l.map((it) => (it.kind === 'choices' && it.stepId === stepId && !it.picked ? { ...it, picked: out.id } : it)))
+    // Answer to "Did you mean …?"
+    if (waiting.type === 'confirm') {
+      settleChoices(stepId, out.id)
+      push({ kind: 'visitor', text: out.label })
+      const meant = s.outs.find((o) => o.id === waiting.outId)
+      if (out.id === YES.id && meant) { setWaiting(null); answer(s, meant.label, 'Choice'); follow(s, meant) }
+      else miss(s, waiting.misses, s.outs.find((o) => o.id === waiting.outId)?.label ?? '')
+      return
+    }
+    settleChoices(stepId, out.id)
     push({ kind: 'visitor', text: out.label })
     setWaiting(null)
     answer(s, out.label, 'Choice')
     follow(s, out)
   }
 
+  /** No option fits: show them all once more; the second time, take "Anything else" (or Unassigned). PRD §8. */
+  const miss = (s: Step, misses: number, typed: string) => {
+    // A catch-all button takes it straight away, saved as that button (the visitor's words stay in the chat).
+    const ca = catchAllOut(s)
+    if (ca) { setWaiting(null); answer(s, ca.label, 'Choice'); follow(s, ca); return }
+    const opts = s.outs.filter((o) => !o.fallback)
+    if (misses === 0) {
+      setWaiting({ stepId: s.id, type: 'buttons', misses: 1 })
+      later(() => push({ kind: 'bot', text: 'Sorry, I didn’t get that. Please pick one of these:' }, { kind: 'choices', stepId: s.id, options: opts }))
+      return
+    }
+    setWaiting(null)
+    answer(s, typed, 'Typed')
+    const fb = s.outs.find((o) => o.fallback)
+    if (fb) follow(s, fb)
+    else { push({ kind: 'system', tone: 'ok', text: 'Sent to the unassigned queue', visitor: 'Connecting you with our support team' }); finish('Unassigned queue'); publish(s.id) }
+  }
+
   const send = () => {
     const text = draft.trim()
-    if (!text || !waiting) return
+    if (!text || !waiting || !canType) return
     setDraft('')
     const s = stepById(graphRef.current, waiting.stepId)
     if (!s) return
@@ -192,21 +225,38 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
       follow(s, s.outs[0])
       return
     }
-    const match = s.outs.find((o) => !o.fallback && o.label.trim().toLowerCase() === text.toLowerCase())
-    if (match) { pick(s.id, match); return }
-    push({ kind: 'visitor', text })
-    if (waiting.misses === 0) {
-      setItems((l) => l.map((it) => (it.kind === 'choices' && it.stepId === s.id && !it.picked ? { ...it, picked: 'none' } : it)))
-      setWaiting({ ...waiting, misses: 1 })
-      later(() => push({ kind: 'bot', text: 'Sorry, I didn’t get that. Please pick one of these:' }, { kind: 'choices', stepId: s.id, options: s.outs.filter((o) => !o.fallback) }))
+    if (waiting.type === 'confirm') {
+      // A typed "yes" / "no" answers the question; anything else is read as a fresh reply to the options.
+      const yn = matchOption(text, ['yes', 'no'])
+      const yes = /^(y|yes|yeah|yep|yup|sure|ok|okay|correct|right)$/i.test(text.trim().replace(/[.!]+$/, '')) || (yn.kind === 'exact' && yn.index === 0)
+      const no = /^(n|no|nope|nah|wrong)$/i.test(text.trim().replace(/[.!]+$/, '')) || (yn.kind === 'exact' && yn.index === 1)
+      if (yes || no) { pick(s.id, yes ? YES : NO); return }
+      settleChoices(s.id, 'none')
+    }
+    const opts = s.outs.filter((o) => !o.fallback)
+    const m = matchOption(text, opts.map((o) => o.label))
+    if (m.kind === 'exact') {
+      settleChoices(s.id, opts[m.index].id)
+      push({ kind: 'visitor', text })
+      setWaiting(null)
+      answer(s, opts[m.index].label, 'Choice')
+      follow(s, opts[m.index])
       return
     }
-    setItems((l) => l.map((it) => (it.kind === 'choices' && it.stepId === s.id && !it.picked ? { ...it, picked: 'none' } : it)))
-    setWaiting(null)
-    answer(s, text, 'Typed')
-    const fb = s.outs.find((o) => o.fallback)
-    if (fb) { push({ kind: 'system', tone: 'info', text: 'No button matched twice → “Anything else” branch' }); follow(s, fb) }
-    else { push({ kind: 'system', tone: 'ok', text: 'Sent to the unassigned queue', detail: 'No button matched twice and this step has no “Anything else” branch.' }); finish('Unassigned queue'); publish(s.id) }
+    push({ kind: 'visitor', text })
+    settleChoices(s.id, 'none')
+    const misses = waiting.misses
+    if (m.kind === 'likely') {
+      setWaiting({ stepId: s.id, type: 'confirm', misses, outId: opts[m.index].id })
+      later(() => push({ kind: 'bot', text: `Did you mean “${opts[m.index].label}”?` }, { kind: 'choices', stepId: s.id, options: [YES, NO] }))
+      return
+    }
+    if (m.kind === 'ambiguous') {
+      setWaiting({ stepId: s.id, type: 'buttons', misses })
+      later(() => push({ kind: 'bot', text: 'Did you mean one of these?' }, { kind: 'choices', stepId: s.id, options: m.candidates.map((i) => opts[i]) }))
+      return
+    }
+    miss(s, misses, text)
   }
 
   const setValue = (id: string, v: string) => setVisitor((x) => ({ ...x, values: { ...x.values, [id]: v } }))
@@ -247,60 +297,21 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
         )
         break
       case 'system':
-        // Handovers and closing show to the visitor as a divider; condition checks and routing detail are for the admin only.
-        if (it.tone === 'ok') rows.push(<div key={`d${i}`} className="hot-ci-divider">{it.text}</div>)
-        if (it.tone !== 'ok' || it.detail) rows.push(<TestNote key={i} text={it.tone === 'ok' ? undefined : it.text} detail={it.detail} />)
-        break
-      case 'stuck':
-        rows.push(
-          <div key={i} className="fb-tw-note is-error">
-            <span className="fb-tw-note__tag">Test only</span>
-            <div className="fb-tw-note__text"><b>The flow stops here.</b> {it.text}</div>
-            <Button variant="secondary" size="xs" onClick={() => onGoTo(it.stepId)}>Go to step</Button>
-          </div>,
-        )
-        break
-      case 'summary':
-        rows.push(
-          <div key={i} className="fb-tw-note">
-            <span className="fb-tw-note__tag">Test only · What the agent sees</span>
-            <div className="fb-summary__flow"><Icon name="flows" size={14} />{flowName}</div>
-            <div className="fb-summary__answers">{it.answers.length > 0 ? it.answers.map((a, n) => <span key={n}><b>{a.q.replace(/\?$/, '')}:</b> {a.a}</span>) : <span>No answers collected</span>}</div>
-            <div className="fb-summary__end">Ended: {it.ending}</div>
-            <Button variant="ghost" size="xs" iconLeft={<Icon name="refresh" size={14} />} onClick={onRestart}>Run again</Button>
-          </div>,
-        )
+        // Only what the visitor would see: handovers and closing as a divider. Checks, routing detail and the agent's summary stay out of the widget.
+        if (it.visitor) rows.push(<div key={i} className="hot-ci-divider">{it.visitor}</div>)
+        // A handover isn't the end of the visitor's chat, only of the flow: say so, rather than leave it looking finished.
+        if (it.visitor && it.visitor !== 'Conversation Closed') rows.push(<p key={`c${i}`} className="fb-tw-continues">The chat continues</p>)
         break
     }
   })
 
+  // A Buttons step can turn typing off: then the visitor can only tap.
+  const waitStep = waiting ? stepById(graph, waiting.stepId) : undefined
+  const canType = !!waiting && !(waiting.type === 'buttons' && waitStep?.data.allowTyping === false)
+  const stuck = items.find((it): it is Extract<Item, { kind: 'stuck' }> => it.kind === 'stuck')
+
   return (
     <div className="fb-tw" style={style}>
-      {/* Test controls, outside the widget: who the visitor is, and restart. */}
-      <aside className="fb-tw-controls" aria-label="Test controls">
-        <div className="fb-tw-controls__head">
-          <span className="fb-tw-controls__title"><b>Testing “{flowName}”</b><span>{startAt ? 'Starting from the selected step' : 'Nothing is sent to real visitors'}</span></span>
-          <Button variant="ghost" size="sm" iconOnly aria-label="Restart test" title="Restart" onClick={onRestart}><Icon name="refresh" size={16} /></Button>
-        </div>
-        <div className="fb-visitor">
-          <button type="button" className="fb-visitor__toggle" onClick={() => setShowVisitor((v) => !v)} aria-expanded={showVisitor}>
-            <Icon name="contact" size={16} />
-            <span>Visitor: <b>{visitor.loggedIn ? `${visitor.values.customerType || 'Logged in'} · ${visitor.values.plan || '—'} · $${Number(visitor.values.mrr || 0).toLocaleString()} MRR` : 'Anonymous'}</b></span>
-            <Icon name={showVisitor ? 'chevrontop' : 'chevrondown'} size={16} />
-          </button>
-          {showVisitor && (
-            <div className="fb-visitor__form fb-scrollable">
-              <Switch label="Logged-in visitor (Omni knows their fields)" checked={visitor.loggedIn} onChange={(e) => setVisitor((x) => ({ ...x, loggedIn: e.target.checked }))} />
-              {visitor.loggedIn && customFields.filter((f) => f.id !== 'reason' && f.id !== 'accountNumber' && f.id !== 'topic').map((f) => (
-                f.type === 'dropdown'
-                  ? <SelectField key={f.id} label={f.label} value={visitor.values[f.id] || 'unknown'} options={[{ value: 'unknown', label: 'Not known' }, ...f.options!.map((o) => ({ value: o, label: o }))]} onChange={(v) => setValue(f.id, v === 'unknown' ? '' : v)} />
-                  : <Input key={f.id} label={f.label} size="sm" fullWidth type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'} value={visitor.values[f.id] ?? ''} onChange={(e) => setValue(f.id, e.target.value)} />
-              ))}
-              <p className="fb-help fb-help--tight">Changing the visitor restarts the test.</p>
-            </div>
-          )}
-        </div>
-      </aside>
 
       <section className="hot-ci-widget" aria-label="Chat widget (test)">
         <header className="hot-ci-header">
@@ -314,12 +325,12 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
         <form className="hot-ci-footer" onSubmit={(e) => { e.preventDefault(); send() }}>
           <div className="hot-ci-composer">
             <textarea
-              value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} rows={2} aria-label="Message" disabled={!waiting}
-              placeholder={!waiting ? 'The flow isn’t waiting for a reply' : waiting.type === 'question' ? 'Type your answer' : 'Pick an option or type a reply'}
+              value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} rows={2} aria-label="Message" disabled={!canType}
+              placeholder="Ask me anything!"
             />
             <div className="hot-ci-composer__tools">
               <span />
-              <button type="submit" className={`hot-ci-send${waiting && draft.trim() ? ' hot-ci-send--on' : ''}`} aria-label="Send" disabled={!waiting || !draft.trim()}><img src="/widget/send.svg" width={16} height={16} alt="" /></button>
+              <button type="submit" className={`hot-ci-send${canType && draft.trim() ? ' hot-ci-send--on' : ''}`} aria-label="Send" disabled={!canType || !draft.trim()}><img src="/widget/send.svg" width={16} height={16} alt="" /></button>
             </div>
           </div>
         </form>
@@ -328,16 +339,6 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
       <button type="button" className="hot-wd-launcher hot-ci-launcher hot-ci-launcher--open" aria-label="Stop test and close the widget" title="Stop test" onClick={onClose}>
         <span className="hot-wd-launcher__slot hot-ci-launcher__icon"><Icon name="close" size={16} style={{ width: 20, height: 20 }} /></span>
       </button>
-    </div>
-  )
-}
-
-/** A note only the admin sees while testing. */
-function TestNote({ text, detail }: { text?: string; detail?: string }) {
-  return (
-    <div className="fb-tw-note">
-      <span className="fb-tw-note__tag">Test only</span>
-      <div className="fb-tw-note__text">{text && <b>{text}</b>}{text && detail ? ' ' : ''}{detail}</div>
     </div>
   )
 }

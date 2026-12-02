@@ -64,7 +64,6 @@ export function FlowsPage({ variant = 'tree' }: { variant?: FlowsVariant }) {
                 <span className="fl-name"><Icon name="flows" size={16} />{f.name}{f.saved && !sameGraph(f.saved, f.draft) && <Tag>Unsaved changes</Tag>}{!f.saved && <Tag color="yellow">Draft</Tag>}</span>
               ),
             },
-            { key: 'steps', header: 'Steps', width: '12%', render: (f) => String(f.draft.steps.length - 1) },
             {
               key: 'status', header: 'Status', width: '22%', render: (f) => {
                 const blocked = !f.saved || validate(f.saved).some((i) => i.severity === 'error')
@@ -86,6 +85,8 @@ export function FlowsPage({ variant = 'tree' }: { variant?: FlowsVariant }) {
         const f: Flow = { id: uid('f'), name, draft: graph, saved: null, live: false, editedAt: today() }
         setFlows((l) => [...l, f])
         setCreating(false)
+        // New flows open on the free canvas; the Tree / Free switch is still there.
+        setLayout('free'); setSwitched(false)
         setOpenId(f.id)
       }} />}
 

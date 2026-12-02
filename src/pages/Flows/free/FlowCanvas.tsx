@@ -4,7 +4,7 @@ import type { RefObject } from 'react'
 import { Icon } from '../../../icons/Icon'
 import { Avatar } from '../../../components/Avatar'
 import { Tooltip } from '../../../components/Tooltip'
-import { agentById, describeCondition, describeRoute, describeRule, rulesOf, fieldById, fieldTypeIcon, isEnding, stepMeta, collides, footprint } from '../model'
+import { agentById, describeCondition, describeRoute, describeRule, rulesOf, fieldById, fieldTypeIcon, isEnding, stepMeta, collides, footprint, canConnect, reachable } from '../model'
 import type { Graph, Issue, Step } from '../model'
 
 export const NODE_W = 300 // card width, as in Figma (22:40)
@@ -34,12 +34,14 @@ type Props = {
   measures: Record<string, Measure>
   onMeasure: (id: string, m: Measure) => void
   apiRef: RefObject<CanvasApi | null>
+  /** Drag from a port's dot onto a step to link them; drop on empty canvas to unlink (target null). */
+  onConnect?: (stepId: string, outId: string, target: string | null) => void
 }
 
 /** Dot spacing on the canvas, in canvas units; dragged cards snap to it. */
 const GRID = 20
 
-export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onAdd, pendingAdd, issues, showErrors, trace, measures, onMeasure, apiRef }: Props) {
+export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onAdd, pendingAdd, issues, showErrors, trace, measures, onMeasure, apiRef, onConnect }: Props) {
   const wrap = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>({ x: 80, y: 120, k: 1 })
   const viewRef = useRef(view)
@@ -47,7 +49,10 @@ export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onA
   const latest = useRef({ graph, measures })
   latest.current = { graph, measures }
   viewRef.current = view
-  const [dragging, setDragging] = useState<'pan' | 'node' | null>(null)
+  const [dragging, setDragging] = useState<'pan' | 'node' | 'link' | null>(null)
+  // The line being dragged out of a port, and the step under the pointer (ok: a link there is allowed).
+  const [link, setLink] = useState<{ x1: number; y1: number; x2: number; y2: number; over: string | null; ok: boolean } | null>(null)
+  const linked = useMemo(() => reachable(graph), [graph])
 
   const errorsByStep = useMemo(() => {
     const m: Record<string, number> = {}
@@ -121,8 +126,49 @@ export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onA
     }
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
   }
+  // ----- pointer: drag a new link out of a port -----
+  const toWorld = (cx: number, cy: number) => {
+    const r = wrap.current!.getBoundingClientRect(), v = viewRef.current
+    return { x: (cx - r.left - v.x) / v.k, y: (cy - r.top - v.y) / v.k }
+  }
+  const stepAt = (x: number, y: number) => {
+    const { graph: g, measures: m } = latest.current
+    for (let i = g.steps.length - 1; i >= 0; i--) {
+      const st = g.steps[i]
+      if (x >= st.x && x <= st.x + NODE_W && y >= st.y && y <= st.y + (m[st.id]?.h ?? 120)) return st.id
+    }
+    return null
+  }
+  const startLink = (e: React.PointerEvent, s: Step, outId: string) => {
+    if (e.button !== 0 || !onConnect) return
+    e.stopPropagation(); e.preventDefault()
+    const oy = latest.current.measures[s.id]?.outs[outId]
+    if (oy == null) return
+    const x1 = s.x + NODE_W, y1 = s.y + oy
+    const sx = e.clientX, sy = e.clientY
+    let moved = false, over: string | null = null, ok = false
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return
+      moved = true
+      setDragging('link')
+      const p = toWorld(ev.clientX, ev.clientY)
+      over = stepAt(p.x, p.y)
+      ok = !!over && canConnect(latest.current.graph, s.id, over)
+      setLink({ x1, y1, x2: p.x, y2: p.y, over, ok })
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up)
+      setDragging(null); setLink(null)
+      if (!moved) return
+      const had = s.outs.find((o) => o.id === outId)?.to
+      if (over && ok) onConnect(s.id, outId, over)
+      else if (!over && had) onConnect(s.id, outId, null)
+    }
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
+  }
+
   const startDrag = (e: React.PointerEvent, s: Step) => {
-    if (e.button !== 0 || (e.target as HTMLElement).closest('button, input, textarea')) return
+    if (e.button !== 0 || (e.target as HTMLElement).closest('button, input, textarea, .fb-port__dot')) return
     e.stopPropagation()
     const sx = e.clientX, sy = e.clientY, x0 = s.x, y0 = s.y
     let moved = false
@@ -218,6 +264,7 @@ export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onA
             </g>
           ))}
           {ghosts.map((g) => <path key={g.key} d={`M ${g.px} ${g.py} L ${g.x} ${g.y}`} className={`fb-ghost-line${g.stuck ? ' is-stuck' : ''}`} />)}
+          {link && (() => { const dx = Math.max(48, Math.abs(link.x2 - link.x1) / 2); return <path d={`M ${link.x1} ${link.y1} C ${link.x1 + dx} ${link.y1}, ${link.x2 - dx} ${link.y2}, ${link.x2} ${link.y2}`} className={`fb-link-temp${link.over && !link.ok ? ' is-bad' : ''}`} /> })()}
         </svg>
 
         {edges.map((e) => (
@@ -248,6 +295,9 @@ export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onA
             key={s.id} step={s} selected={selectedId === s.id} errors={errorsByStep[s.id] ?? 0} warning={warnByStep.has(s.id)}
             active={trace?.active === s.id} visited={!!trace?.visited.has(s.id)} dimmed={!!trace && !trace.visited.has(s.id)}
             onPointerDown={(e) => startDrag(e, s)} onMeasure={onMeasure}
+            onPortDown={onConnect ? (e, outId) => startLink(e, s, outId) : undefined}
+            unlinked={s.type !== 'start' && !linked.has(s.id)}
+            drop={link?.over === s.id ? (link.ok ? 'ok' : 'bad') : undefined}
           />
         ))}
       </div>
@@ -258,7 +308,7 @@ export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onA
         <Tooltip content="Zoom out" placement="right" portal><button type="button" aria-label="Zoom out" onClick={() => apiRef.current?.zoomBy(1 / 1.2)}><span className="fb-zoom__minus" /></button></Tooltip>
         <Tooltip content="Fit the whole flow" placement="right" portal><button type="button" aria-label="Fit to screen" onClick={fit}><Icon name="expand" size={16} /></button></Tooltip>
       </div>
-      <div className="fb-hint">Drag to pan · Scroll to move · ⌘/Ctrl + scroll to zoom · Drag a step to move it</div>
+      <div className="fb-hint">Drag to pan · Scroll to move · ⌘/Ctrl + scroll to zoom · Drag a step to move it · Drag a dot onto a step to connect</div>
     </div>
   )
 }
@@ -269,9 +319,14 @@ type CardProps = {
   step: Step; selected: boolean; errors: number; warning: boolean; active: boolean; visited: boolean; dimmed: boolean
   onPointerDown: (e: React.PointerEvent) => void
   onMeasure: (id: string, m: Measure) => void
+  onPortDown?: (e: React.PointerEvent, outId: string) => void
+  /** Not reachable from Start yet. */
+  unlinked?: boolean
+  /** A link being dragged is over this step: allowed or not. */
+  drop?: 'ok' | 'bad'
 }
 
-function StepCard({ step: s, selected, errors, warning, active, visited, dimmed, onPointerDown, onMeasure }: CardProps) {
+function StepCard({ step: s, selected, errors, warning, active, visited, dimmed, onPointerDown, onMeasure, onPortDown, unlinked, drop }: CardProps) {
   const ref = useRef<HTMLDivElement>(null)
   const last = useRef('')
   useLayoutEffect(() => {
@@ -292,7 +347,7 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
 
   const meta = stepMeta[s.type]
   const d = s.data
-  const cls = ['fb-step', `fb-step--${s.type}`, `tone-${meta.tone}`, selected && 'is-selected', errors > 0 && 'has-error', active && 'is-active', visited && 'is-visited', dimmed && 'is-dimmed'].filter(Boolean).join(' ')
+  const cls = ['fb-step', `fb-step--${s.type}`, `tone-${meta.tone}`, selected && 'is-selected', errors > 0 && 'has-error', active && 'is-active', visited && 'is-visited', dimmed && 'is-dimmed', unlinked && 'is-unlinked', drop && `is-drop-${drop}`].filter(Boolean).join(' ')
 
   if (s.type === 'start') {
     return (
@@ -302,7 +357,7 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
           <span className="fb-step__titles"><span className="fb-step__title">Visitor opens chat</span><span className="fb-step__kind">After the pre-chat form</span></span>
           {errors > 0 && <span className="fb-step__badge">{errors}</span>}
         </div>
-        <div className="fb-ports">{s.outs.map((o) => <div key={o.id} data-out={o.id} className={`fb-port${o.to ? '' : ' is-empty'}`}><span className="fb-port__label">Start the flow</span><span className="fb-port__dot" /></div>)}</div>
+        <div className="fb-ports">{s.outs.map((o) => <div key={o.id} data-out={o.id} className={`fb-port${o.to ? '' : ' is-empty'}`}><span className="fb-port__label">Start the flow</span><span className="fb-port__dot" onPointerDown={onPortDown ? (e) => onPortDown(e, o.id) : undefined} title="Drag onto a step to connect" /></div>)}</div>
       </div>
     )
   }
@@ -314,6 +369,7 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
       <div className="fb-step__head">
         <span className="fb-chip"><Icon name={meta.icon} size={14} /></span>
         <span className="fb-step__titles"><span className="fb-step__kind">{meta.label}</span></span>
+        {unlinked && <span className="fb-step__unlinked">Not connected</span>}
         {errors > 0 ? (
           <Tooltip content={`${errors} ${errors === 1 ? 'thing needs' : 'things need'} fixing`} portal><span className="fb-step__badge">{errors}</span></Tooltip>
         ) : warning ? <Tooltip content="Check the saved field" portal><span className="fb-step__warn"><Icon name="alerttriangle" size={14} /></span></Tooltip> : null}
@@ -352,10 +408,10 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
             <div key={o.id} data-out={o.id} className={`fb-port${o.to ? '' : ' is-empty'}${o.fallback ? ' is-fallback' : ''}`}>
               <span className="fb-port__label">
                 {s.type === 'condition' ? (i === 0 ? <><b>True</b> · {describeCondition(d)}</> : <b>Otherwise</b>)
-                  : s.type === 'buttons' ? (o.label.trim() || <i>Untitled button</i>)
+                  : s.type === 'buttons' ? <>{o.id === d.catchAll && <Icon name="text" size={14} />}{o.label.trim() || <i>Untitled button</i>}</>
                   : s.type === 'question' ? 'After the answer' : 'Then'}
               </span>
-              <span className="fb-port__dot" />
+              <span className="fb-port__dot" onPointerDown={onPortDown ? (e) => onPortDown(e, o.id) : undefined} title="Drag onto a step to connect" />
             </div>
           ))}
         </div>
@@ -363,7 +419,7 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
       {meta.ending && <div className="fb-step__end"><Icon name="tick" size={14} />Ends this branch</div>}
       {/* Buttons (Figma 22:40): where the reply is saved sits in its own footer, after the options */}
       {field && s.type === 'buttons' && (
-        <div className="fb-step__saved">Reply saved to<span className="fb-field-chip"><Icon name={fieldTypeIcon[field.type]} size={14} />{field.label}</span></div>
+        <div className="fb-step__saved"><span className="fb-step__saved-label">Reply saved to</span><span className="fb-field-chip" title={field.label}><Icon name={fieldTypeIcon[field.type]} size={14} /><span className="fb-field-chip__label">{field.label}</span></span></div>
       )}
     </div>
   )

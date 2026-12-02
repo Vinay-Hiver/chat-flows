@@ -34,6 +34,8 @@ export const customFields: CustomField[] = [
 ]
 export const fieldById = (id?: string) => customFields.find((f) => f.id === id)
 /** Fields that are switched on: the ones conditions and "save the answer" can pick. */
+/** The button a Buttons step sends unmatched typed replies to, if it has one. */
+export const catchAllOut = (s: Step) => s.outs.find((o) => o.id === s.data.catchAll && !o.fallback)
 export const activeFields = () => customFields.filter((f) => f.enabled !== false)
 
 // The list lives in this module and changes in place, so every import sees new fields. Pages re-render through useCustomFields().
@@ -102,6 +104,10 @@ export type StepData = {
   more?: Rule[]
   /** "all": every rule must hold (AND). "any": one is enough (OR). Default "all". */
   match?: 'all' | 'any'
+  /** Buttons: the button that also takes typed replies matching no button (none: show the buttons again, PRD §8). */
+  catchAll?: string
+  /** Buttons: whether the visitor may type instead of tapping (default yes, as in the PRD). Off: buttons only. */
+  allowTyping?: boolean
   /** Assign, and the AI agent's handover. */
   mode?: RouteMode
   agents?: string[]
@@ -138,6 +144,15 @@ let seq = 0
 export const uid = (p = 's') => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`
 
 /** A new step of a type, with sensible starting content. */
+/** A copy of a step with its settings and button labels, but none of its connections: every output starts open. */
+export function copyStep(src: Step, x = src.x + 40, y = src.y + 40): Step {
+  const ids = new Map(src.outs.map((o) => [o.id, uid('o')]))
+  const data: StepData = JSON.parse(JSON.stringify(src.data))
+  if (data.catchAll) data.catchAll = ids.get(data.catchAll)
+  if (data.more) data.more = data.more.map((r) => ({ ...r, id: uid('r') }))
+  return { id: uid(), type: src.type, x, y, data, outs: src.outs.map((o) => ({ ...o, id: ids.get(o.id)!, to: null })) }
+}
+
 export function newStep(type: StepType, x = 0, y = 0): Step {
   const base = { id: uid(), type, x, y }
   switch (type) {
@@ -160,11 +175,34 @@ export const parentOf = (g: Graph, id: string) => {
   return undefined
 }
 /** The ids of a step and everything after it. */
-export function subtree(g: Graph, id: string): string[] {
+export function subtree(g: Graph, id: string, seen = new Set<string>()): string[] {
   const s = stepById(g, id)
-  if (!s) return []
-  return [id, ...s.outs.flatMap((o) => (o.to ? subtree(g, o.to) : []))]
+  if (!s || seen.has(id)) return []
+  seen.add(id)
+  return [id, ...s.outs.flatMap((o) => (o.to ? subtree(g, o.to, seen) : []))]
 }
+
+// ---------- Free canvas: wiring steps by hand ----------
+// On the free canvas a step can sit unconnected while you edit, and two branches may lead into the same step.
+// Loops are never allowed, and Save stays blocked until every step is reachable from Start.
+
+/** Every step reachable from Start. */
+export function reachable(g: Graph): Set<string> {
+  const start = g.steps.find((s) => s.type === 'start')
+  return new Set(start ? subtree(g, start.id) : [])
+}
+/** Whether a link from `fromStep` into `target` would be allowed (no loop back, not into Start, not into itself). */
+export function canConnect(g: Graph, fromStep: string, target: string) {
+  const t = stepById(g, target)
+  if (!t || t.type === 'start' || target === fromStep) return false
+  return !subtree(g, target).includes(fromStep)
+}
+export const connect = (g: Graph, stepId: string, outId: string, target: string | null): Graph =>
+  updateStep(g, stepId, (s) => ({ ...s, outs: s.outs.map((o) => (o.id === outId ? { ...o, to: target } : o)) }))
+/** Removes just this step; links into it are cleared and what came after it stays on the canvas, unconnected. */
+export const detachStep = (g: Graph, id: string): Graph =>
+  ({ steps: g.steps.filter((x) => x.id !== id).map((x) => ({ ...x, outs: x.outs.map((o) => (o.to === id ? { ...o, to: null } : o)) })) })
+export const hasIncoming = (g: Graph, id: string) => g.steps.some((s) => s.outs.some((o) => o.to === id))
 export const updateStep = (g: Graph, id: string, fn: (s: Step) => Step): Graph => ({ steps: g.steps.map((s) => (s.id === id ? fn(s) : s)) })
 
 /** Removes a step. A step with one output is spliced out (its parent now points at what came after it); otherwise its whole branch goes. */
@@ -263,7 +301,9 @@ export const stepTitle = (s: Step) => {
 
 export function validate(g: Graph): Issue[] {
   const issues: Issue[] = []
+  const linked = reachable(g)
   for (const s of g.steps) {
+    if (s.type !== 'start' && !linked.has(s.id)) issues.push({ stepId: s.id, severity: 'error', message: 'This step isn’t connected to the flow. Connect it or delete it.' })
     for (const [n, o] of s.outs.entries()) {
       if (!o.to) {
         const what = s.type === 'buttons' ? (o.fallback ? 'The “Anything else” branch' : `The “${o.label || 'Untitled'}” button`) : s.type === 'condition' ? `The “${n === 0 ? 'True' : 'Otherwise'}” branch` : s.type === 'start' ? 'The flow' : 'This step'
@@ -364,7 +404,12 @@ type Spec = { type: StepType; data?: StepData; outs?: { label: string; fallback?
 function build(spec: Spec, steps: Step[]): string {
   const s = newStep(spec.type)
   if (spec.data) s.data = { ...s.data, ...spec.data }
-  if (spec.outs) s.outs = spec.outs.map((o) => ({ id: uid('o'), label: o.label, fallback: o.fallback, to: o.next ? build(o.next, steps) : null }))
+  // A spec's "fallback" branch becomes a visible "Others" button that also takes unmatched typed replies.
+  if (spec.outs) s.outs = spec.outs.map((o) => {
+    const out: Out = { id: uid('o'), label: o.fallback ? 'Others' : o.label, to: o.next ? build(o.next, steps) : null }
+    if (o.fallback) s.data = { ...s.data, catchAll: out.id }
+    return out
+  })
   else if (spec.next && s.outs[0]) s.outs[0].to = build(spec.next, steps)
   if (s.type === 'condition') s.outs[0].label = conditionOutLabel(s.data)
   steps.push(s)
@@ -484,4 +529,66 @@ export function seedFlows(): Flow[] {
     { id: 'f1', name: 'Homeowners and contractors', draft: live, saved: live, live: true, editedAt: '12 Nov 2026' },
     { id: 'f2', name: 'Billing triage', draft, saved: null, live: false, editedAt: '15 Nov 2026' },
   ]
+}
+
+// ---------- Matching a typed reply to a Buttons step's options ----------
+// The visitor can type instead of tapping (PRD §7). Typos and phrasing shouldn't send them down "Anything else", so:
+// exact → pick it; likely (a near miss) → ask "Did you mean …?"; ambiguous → offer just the close options; none → the PRD's
+// repeat-once-then-"Anything else" rule. A pure function, so the real flow engine can run the same rules on the server.
+
+export type OptionMatch =
+  | { kind: 'exact'; index: number; rule: 'same' | 'number' | 'plural' | 'contains' }
+  | { kind: 'likely'; index: number; rule: 'typo' }
+  | { kind: 'ambiguous'; candidates: number[] }
+  | { kind: 'none' }
+
+const normalise = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim()
+const singular = (w: string) => (w.length > 4 && w.endsWith('es') ? w.slice(0, -2) : w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w)
+const singularAll = (s: string) => s.split(' ').map(singular).join(' ')
+
+/** Edit distance with swaps counted as one (so "refnud" is 1 away from "refund"). */
+function distance(a: string, b: string) {
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)])
+  for (let j = 1; j <= b.length; j++) d[0][j] = j
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1)
+    }
+  }
+  return d[a.length][b.length]
+}
+/** How many letters may be off: none for short words like "Yes"/"No", 1 up to 6 letters, 2 beyond. */
+const allowedTypos = (len: number) => (len <= 3 ? 0 : len <= 6 ? 1 : 2)
+
+export function matchOption(reply: string, options: string[]): OptionMatch {
+  const r = normalise(reply)
+  const opts = options.map(normalise)
+  if (!r) return { kind: 'none' }
+  // 1. The same text, or 2. the option's number ("2" picks the second button)
+  const same = opts.indexOf(r)
+  if (same >= 0) return { kind: 'exact', index: same, rule: 'same' }
+  if (/^\d+$/.test(r) && Number(r) >= 1 && Number(r) <= opts.length) return { kind: 'exact', index: Number(r) - 1, rule: 'number' }
+  // 3. Plural or singular of it ("refunds" → Refund)
+  const plural = opts.findIndex((o) => o && singularAll(o) === singularAll(r))
+  if (plural >= 0) return { kind: 'exact', index: plural, rule: 'plural' }
+  // 4. Contains the option as whole words ("I want a refund" → Refund); two options in one reply is ambiguous
+  const words = ` ${singularAll(r)} `
+  const contained = opts.map((o, i) => (o && words.includes(` ${singularAll(o)} `) ? i : -1)).filter((i) => i >= 0)
+  if (contained.length === 1) return { kind: 'exact', index: contained[0], rule: 'contains' }
+  if (contained.length > 1) return { kind: 'ambiguous', candidates: contained }
+  // 5. A typo: compare the option with the whole reply and with each run of words as long as the option
+  const rw = r.split(' ')
+  const scored = opts.map((o, i) => {
+    if (!o) return { i, d: Infinity }
+    const n = o.split(' ').length
+    let best = distance(r, o)
+    for (let k = 0; k + n <= rw.length; k++) best = Math.min(best, distance(rw.slice(k, k + n).join(' '), o))
+    return { i, d: best <= allowedTypos(o.length) ? best : Infinity }
+  }).filter((x) => x.d !== Infinity)
+  if (scored.length === 0) return { kind: 'none' }
+  const min = Math.min(...scored.map((x) => x.d))
+  const best = scored.filter((x) => x.d === min)
+  return best.length === 1 ? { kind: 'likely', index: best[0].i, rule: 'typo' } : { kind: 'ambiguous', candidates: best.map((x) => x.i) }
 }

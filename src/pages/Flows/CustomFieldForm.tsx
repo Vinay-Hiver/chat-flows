@@ -3,7 +3,8 @@
 // - side sheet (flow builder, "Create a new field" when saving an answer): pick a type from a list, then the form with
 //   availability settings (and an AI prompt for text fields).
 // Either way the field lands in the same list, so it shows in the Custom fields table and in the builder's pickers.
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { ReactNode } from 'react'
 import { Icon } from '../../icons/Icon'
 import type { IconName } from '../../icons/iconData'
@@ -12,6 +13,7 @@ import { Input } from '../../components/Input'
 import { Checkbox } from '../../components/Checkbox'
 import { Switch } from '../../components/Switch'
 import { addCustomField } from './model'
+import { SortableList, SortableRow } from './Sortable'
 import type { CustomField, FieldType } from './model'
 import './CustomFields.css'
 
@@ -39,15 +41,17 @@ export function FieldTypePicker({ layout, types, onPick }: { layout: 'grid' | 'l
 const Required = ({ children }: { children: ReactNode }) => <>{children} <span className="cf-req">*</span></>
 
 type Draft = {
-  label: string; description: string; showInfo: boolean; options: string[]; aiPrompt: string
+  label: string; description: string; showInfo: boolean; options: { id: string; v: string }[]; aiPrompt: string
   availability: { ticketsOnly: boolean; ticketForms: boolean; webForms: boolean }
 }
-const emptyDraft: Draft = { label: '', description: '', showInfo: false, options: [''], aiPrompt: '', availability: { ticketsOnly: false, ticketForms: true, webForms: true } }
+let rowSeq = 0
+const row = (v = '') => ({ id: `v${rowSeq++}`, v })
+const emptyDraft = (): Draft => ({ label: '', description: '', showInfo: false, options: [row()], aiPrompt: '', availability: { ticketsOnly: false, ticketForms: true, webForms: true } })
 
 /** The form state and what Save writes. Dropdowns need a name and at least one value. */
 export function useFieldDraft(type: FieldType) {
   const [d, setD] = useState<Draft>(emptyDraft)
-  const values = d.options.map((o) => o.trim()).filter(Boolean)
+  const values = d.options.map((o) => o.v.trim()).filter(Boolean)
   const valid = d.label.trim() !== '' && (type !== 'dropdown' || values.length > 0)
   const save = (): CustomField => addCustomField({
     label: d.label.trim(), type, scope: 'Chat', description: d.description.trim() || undefined, showInfo: d.showInfo,
@@ -62,10 +66,25 @@ export function useFieldDraft(type: FieldType) {
 export function FieldFields({ type, d, setD, infoLabel }: { type: FieldType; d: Draft; setD: (fn: (d: Draft) => Draft) => void; infoLabel: string }) {
   // Values: typing in the last row adds a fresh empty row under it; clearing a row (other than the last) removes it.
   const setOption = (i: number, v: string) => setD((x) => {
-    let next = x.options.map((o, n) => (n === i ? v : o))
-    if (i === next.length - 1 && v.trim()) next = [...next, '']
-    next = next.filter((o, n) => o !== '' || n === next.length - 1)
+    let next = x.options.map((o, n) => (n === i ? { ...o, v } : o))
+    if (i === next.length - 1 && v.trim()) next = [...next, row()]
+    next = next.filter((o, n) => o.v !== '' || n === next.length - 1)
     return { ...x, options: next }
+  })
+  // Rows that exist when the form opens don't animate; rows added while typing ease in.
+  const initialRows = useRef(new Set(d.options.map((o) => o.id)))
+  // Drag to reorder; the empty row for the next value stays last.
+  const moveOption = (from: number, to: number) => setD((x) => {
+    const filled = x.options.slice(0, -1)
+    if (from >= filled.length || to >= filled.length) return x
+    const [it] = filled.splice(from, 1)
+    filled.splice(to, 0, it)
+    return { ...x, options: [...filled, x.options[x.options.length - 1]] }
+  })
+  // Delete a value; the empty row for the next value always stays at the end.
+  const removeOption = (i: number) => setD((x) => {
+    const next = x.options.filter((_, n) => n !== i)
+    return { ...x, options: next.length && next[next.length - 1].v === '' ? next : [...next, row()] }
   })
   return (
     <>
@@ -77,12 +96,15 @@ export function FieldFields({ type, d, setD, infoLabel }: { type: FieldType; d: 
       {type === 'dropdown' && (
         <div className="cf-values">
           <span className="cf-label"><Required>Field Value</Required></span>
-          {d.options.map((o, i) => (
-            <div key={i} className="cf-value">
-              <span className="cf-value__handle" aria-hidden="true"><Icon name="drag" size={14} /></span>
-              <Input fullWidth placeholder="Please enter the field value" maxLength={50} suffix={{ count: true }} value={o} onChange={(e) => setOption(i, e.target.value)} aria-label={`Value ${i + 1}`} />
-            </div>
-          ))}
+          <SortableList ids={d.options.map((o) => o.id)} onMove={moveOption} className="cf-values__list">
+            {d.options.map((o, i) => (
+              <SortableRow key={o.id} id={o.id} label={`Value ${i + 1}, drag to reorder`} className={`cf-value${initialRows.current.has(o.id) ? '' : ' is-entering'}`} disabled={i === d.options.length - 1}>
+                <Input fullWidth placeholder="Please enter the field value" maxLength={50} suffix={{ count: true }} value={o.v} onChange={(e) => setOption(i, e.target.value)} aria-label={`Value ${i + 1}`} />
+                {/* Always shown; enabled once the row has text. */}
+                <Button variant="ghost" size="sm" iconOnly aria-label={`Delete value ${i + 1}`} title="Delete" disabled={!o.v.trim()} onClick={() => removeOption(i)}><Icon name="delete" size={16} /></Button>
+              </SortableRow>
+            ))}
+          </SortableList>
         </div>
       )}
     </>
@@ -134,22 +156,56 @@ export function FieldAvailability({ type, d, setD }: { type: FieldType; d: Draft
 }
 
 /** Side sheet over the flow builder: pick a type, fill in the field, Save. Only offers the types the step can save into. */
-export function CustomFieldSheet({ types, onClose, onCreated }: { types?: FieldType[]; onClose: () => void; onCreated: (f: CustomField) => void }) {
+const FADE_MS = 180 // crossfade length: the old screen fades out while the new one fades in
+
+type View = { key: string; type: FieldType | null; leaving: boolean }
+let viewSeq = 0
+
+export function CustomFieldSheet({ types, onClose, onCreated, container }: { types?: FieldType[]; onClose: () => void; onCreated: (f: CustomField) => void; container?: HTMLElement | null }) {
   const only = types && types.length === 1 ? types[0] : null
-  const [type, setType] = useState<FieldType | null>(only)
+  // Screens are a short list: changing screen marks the current one as leaving and adds the next, so both are on
+  // screen together for one crossfade (no gap), then the old one is removed. Keys keep each screen's state while it fades.
+  const [views, setViews] = useState<View[]>([{ key: `v${viewSeq++}`, type: only, leaving: false }])
+  const [leaving, setLeaving] = useState(false)
+  const go = (type: FieldType | null) => {
+    setViews((vs) => [...vs.map((v) => ({ ...v, leaving: true })), { key: `v${viewSeq++}`, type, leaving: false }])
+    window.setTimeout(() => setViews((vs) => vs.filter((v) => !v.leaving)), FADE_MS)
+  }
+  // Leaving: fade this out while the step's own content fades back in (both at once), then unmount.
+  const leave = (then: () => void) => {
+    setLeaving(true)
+    container?.classList.remove('is-covered')
+    window.setTimeout(then, FADE_MS)
+  }
+  const close = () => leave(onClose)
+  const created = (f: CustomField) => leave(() => onCreated(f))
+  // Inside the step panel: the panel stays put, its own content fades out and this takes its place.
+  useEffect(() => {
+    if (!container) return
+    container.classList.add('is-covered')
+    return () => container.classList.remove('is-covered')
+  }, [container])
+  const content = (
+    <div className="cf-sheet__views">
+      {views.map((v) => (
+        <div key={v.key} className={`cf-sheet__view${v.leaving || leaving ? ' is-fading' : ''}`} aria-hidden={v.leaving || undefined}>
+          {v.type ? <SheetForm type={v.type} onBack={only ? close : () => go(null)} onClose={close} onCreated={created} /> : (
+            <>
+              <header className="cf-sheet__head">
+                <Button variant="ghost" size="sm" iconOnly aria-label="Back" onClick={close}><Icon name="arrowback" size={16} /></Button>
+                <h2>New Custom Field</h2>
+              </header>
+              <div className="cf-sheet__body"><FieldTypePicker layout="list" types={types} onPick={(t) => go(t)} /></div>
+            </>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+  if (container) return createPortal(<aside className="cf-sheet cf-sheet--inline" role="region" aria-label="New custom field">{content}</aside>, container)
   return (
-    <div className="cf-sheet-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <aside className="cf-sheet" role="dialog" aria-modal="true" aria-label="New custom field">
-        {type ? <SheetForm key={type} type={type} onBack={only ? onClose : () => setType(null)} onClose={onClose} onCreated={onCreated} /> : (
-          <>
-            <header className="cf-sheet__head">
-              <Button variant="ghost" size="sm" iconOnly aria-label="Close" onClick={onClose}><Icon name="arrowback" size={16} /></Button>
-              <h2>New Custom Field</h2>
-            </header>
-            <div className="cf-sheet__body"><FieldTypePicker layout="list" types={types} onPick={setType} /></div>
-          </>
-        )}
-      </aside>
+    <div className="cf-sheet-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) close() }}>
+      <aside className="cf-sheet" role="dialog" aria-modal="true" aria-label="New custom field">{content}</aside>
     </div>
   )
 }

@@ -13,6 +13,7 @@ import { Radio, RadioGroup } from '../../components/Radio'
 import { Tag } from '../../components/Tag'
 import { Tooltip } from '../../components/Tooltip'
 import { CustomFieldSheet } from './CustomFieldForm'
+import { SortableList, SortableRow } from './Sortable'
 import { activeFields, agents, agentById, describeCondition, fieldById, fieldTypeIcon, fieldTypeLabel, fromRules, MAX_RULES, needsValue, operatorLabel, operatorsFor, rulesOf, stepMeta, uid, useCustomFields } from './model'
 import type { Issue, Operator, RouteMode, Rule, Step, StepData } from './model'
 
@@ -22,11 +23,13 @@ type Props = {
   onChange: (fn: (s: Step) => Step) => void
   onRemoveOut: (outId: string) => void
   onDelete: () => void
+  /** Copies the step, ready to paste from any "+" or "Add step". */
+  onDuplicate?: () => void
   onClose: () => void
   onTestFrom: () => void
 }
 
-export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onClose, onTestFrom }: Props) {
+export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onDuplicate, onClose, onTestFrom }: Props) {
   const meta = stepMeta[step.type]
   const setData = (patch: Partial<StepData>) => onChange((s) => ({ ...s, data: { ...s.data, ...patch } }))
   // Several open ends on one step read as one line, not a wall of red.
@@ -41,16 +44,16 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onClo
 
   return (
     <aside className="fb-panel" aria-label={`${meta.label} step`}>
-      <header className="fb-panel__head">
-        <span className={`fb-chip tone-${meta.tone}`}><Icon name={meta.icon} size={16} /></span>
-        <div className="fb-panel__titles">
-          <h2>{step.type === 'start' ? 'Start' : meta.label}</h2>
-          <p>{step.type === 'start' ? 'Runs when a visitor opens chat' : meta.description}</p>
+      {/* Figma 30:1938: grey bar, "Edit … block", then Duplicate, Delete, Close (icons 24px apart) */}
+      <header className="fb-panel__head fb-panel__head--edit">
+        <h2 className="fb-panel__title">{step.type === 'start' ? 'Start' : `Edit ${meta.label} block`}</h2>
+        <div className="fb-panel__actions">
+          {step.type !== 'start' && (<>
+            {onDuplicate && <Tooltip content="Duplicate (⌘D)" placement="bottom" portal><Button variant="ghost" size="sm" iconOnly aria-label="Duplicate step" onClick={onDuplicate}><Icon name="emailtemplates" size={16} /></Button></Tooltip>}
+            <Tooltip content="Delete step" placement="bottom" portal><Button variant="ghost" size="sm" iconOnly aria-label="Delete step" onClick={onDelete}><Icon name="delete" size={16} /></Button></Tooltip>
+          </>)}
+          <Tooltip content="Close" placement="bottom" portal><Button variant="ghost" size="sm" iconOnly aria-label="Close" onClick={onClose}><Icon name="close" size={16} /></Button></Tooltip>
         </div>
-        {step.type !== 'start' && (
-          <Tooltip content="Delete step" placement="bottom" portal><Button variant="ghost" size="sm" iconOnly aria-label="Delete step" onClick={onDelete}><Icon name="delete" size={16} /></Button></Tooltip>
-        )}
-        <Tooltip content="Close" placement="bottom" portal><Button variant="ghost" size="sm" iconOnly aria-label="Close" onClick={onClose}><Icon name="close" size={16} /></Button></Tooltip>
       </header>
 
       <div className="fb-panel__body fb-scrollable">
@@ -61,10 +64,6 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onClo
           </div>
         )}
 
-        {step.type === 'start' && (
-          <p className="fb-help">The flow starts after the pre-chat form. Logged-in visitors skip details Omni already has. A returning visitor with an open chat carries on in that chat, so the flow doesn’t start again.</p>
-        )}
-
         {step.type === 'message' && (
           <Textarea label="Message" fullWidth rows={4} maxLength={1000} showCount placeholder="Hi, how can we help you today?" value={step.data.text ?? ''} onChange={(e) => setData({ text: e.target.value })} />
         )}
@@ -72,7 +71,6 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onClo
         {step.type === 'question' && (
           <>
             <Textarea label="Question" fullWidth rows={3} maxLength={1000} showCount placeholder="What’s your account number?" value={step.data.text ?? ''} onChange={(e) => setData({ text: e.target.value })} />
-            <p className="fb-help">The flow waits for the visitor’s reply, then carries on.</p>
             <SaveToField value={step.data.saveTo} types={['text', 'number', 'date']} onChange={(saveTo) => setData({ saveTo })} />
           </>
         )}
@@ -89,17 +87,11 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onClo
               </RadioGroup>
             </Section>
             <AgentPicker multi={step.data.mode !== 'one'} value={step.data.agents ?? []} onChange={(ids) => setData({ agents: ids })} />
-            <p className="fb-help">
-              {step.data.mode === 'one'
-                ? 'The chat goes to this agent’s queue even when they’re away, because you picked them on purpose. Use a round robin to cover for absences.'
-                : 'Chats rotate only among these agents, skipping anyone away or offline. If none of them is available, the chat goes to Unassigned.'}
-            </p>
           </>
         )}
 
         {step.type === 'aiAgent' && (
           <>
-            <p className="fb-help">The AI agent answers next, with every answer from this flow as context.</p>
             <Section label="If the AI agent hands over, send the chat to">
               <RadioGroup name={`handover-${step.id}`} value={step.data.mode} onChange={(v) => setData({ mode: v as RouteMode, agents: v === 'one' ? (step.data.agents ?? []).slice(0, 1) : step.data.agents })}>
                 <Radio value="roundRobin" label="Round robin among agents I pick" />
@@ -114,16 +106,10 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onClo
         {step.type === 'end' && (
           <>
             <Textarea label="Closing message (optional)" fullWidth rows={3} maxLength={1000} showCount value={step.data.text ?? ''} onChange={(e) => setData({ text: e.target.value })} />
-            <p className="fb-help">The chat closes after this message. Outside business hours, the answers become a conversation in Unassigned.</p>
           </>
         )}
       </div>
 
-      {step.type !== 'start' && (
-        <footer className="fb-panel__foot">
-          <Button variant="secondary" size="sm" iconLeft={<Icon name="view" size={16} />} onClick={onTestFrom}>Test from this step</Button>
-        </footer>
-      )}
     </aside>
   )
 }
@@ -141,31 +127,64 @@ function Section({ label, children, hint }: { label: ReactNode; children: ReactN
 
 function ButtonsEditor({ step, onChange, onRemoveOut, setData }: { step: Step; onChange: Props['onChange']; onRemoveOut: (id: string) => void; setData: (p: Partial<StepData>) => void }) {
   const opts = step.outs.filter((o) => !o.fallback)
-  const fallback = step.outs.find((o) => o.fallback)
   const setLabel = (id: string, label: string) => onChange((s) => ({ ...s, outs: s.outs.map((o) => (o.id === id ? { ...o, label } : o)) }))
-  const add = () => onChange((s) => {
+  const add = (label: string) => {
+    const id = uid('o')
+    onChange((s) => {
+      const list = s.outs.filter((o) => !o.fallback)
+      const fb = s.outs.filter((o) => o.fallback)
+      return { ...s, outs: [...list, { id, label, to: null }, ...fb] }
+    })
+    // Keep typing in the new button's own field.
+    requestAnimationFrame(() => { const el = document.querySelector<HTMLInputElement>(`[data-option="${id}"] input`); el?.focus(); el?.setSelectionRange(el.value.length, el.value.length) })
+  }
+  const saveField = fieldById(step.data.saveTo)
+  const typing = step.data.allowTyping !== false
+  // The empty row only animates when it appears after typing, not when the panel first opens.
+  const firstEmptyKey = useRef(`new-${opts.length}`)
+  // Drag a card by its handle to reorder (dnd-kit); the canvas and the widget follow the new order. "Anything else" stays last.
+  const move = (from: number, to: number) => onChange((s) => {
     const list = s.outs.filter((o) => !o.fallback)
     const fb = s.outs.filter((o) => o.fallback)
-    return { ...s, outs: [...list, { id: uid('o'), label: `Option ${list.length + 1}`, to: null }, ...fb] }
+    const [it] = list.splice(from, 1)
+    list.splice(to, 0, it)
+    return { ...s, outs: [...list, ...fb] }
   })
-  const saveField = fieldById(step.data.saveTo)
 
   return (
     <>
-      <Textarea label="Question above the buttons" fullWidth rows={2} maxLength={500} placeholder="What can we help you with?" value={step.data.text ?? ''} onChange={(e) => setData({ text: e.target.value })} />
-      <Section label="Buttons" hint={`${opts.length} of 8`}>
-        <div className="fb-options">
-          {opts.map((o, i) => (
-            <div key={o.id} className="fb-option">
-              <span className="fb-option__n">{i + 1}</span>
-              <Input size="sm" fullWidth value={o.label} placeholder="Button label" error={!o.label.trim()} onChange={(e) => setLabel(o.id, e.target.value)} />
-              <Tooltip content={opts.length <= 2 ? 'A Buttons step needs at least 2 buttons' : o.to ? 'Remove button and its branch' : 'Remove button'} placement="left" portal>
-                <Button variant="ghost" size="sm" iconOnly aria-label="Remove button" disabled={opts.length <= 2} onClick={() => onRemoveOut(o.id)}><Icon name="close" size={16} /></Button>
-              </Tooltip>
+      <Textarea label="Question" fullWidth rows={2} maxLength={500} placeholder="What can we help you with?" value={step.data.text ?? ''} onChange={(e) => setData({ text: e.target.value })} />
+      {/* Figma 30:1175: a row per button (handle, field, delete), then an empty row to type the next one. */}
+      <Section label="Buttons">
+        <div className="fb-options fb-options--list">
+          <SortableList ids={opts.map((o) => o.id)} onMove={move} className="fb-options__rows">
+            {opts.map((o, i) => (
+              <SortableRow key={o.id} id={o.id} label={`Button ${i + 1}, drag to reorder`} className="fb-option">
+                {/* The character count sits inside the field; on hover it turns into Delete (when the step has more than 2 buttons). */}
+                <Input
+                  fullWidth value={o.label} placeholder="Button label" maxLength={40} error={!o.label.trim()} onChange={(e) => setLabel(o.id, e.target.value)}
+                  suffix={(
+                    <span className={`fb-opt-suffix${opts.length > 2 ? ' can-delete' : ''}`}>
+                      <span className="fb-opt-suffix__count">{o.label.length}/40</span>
+                      {opts.length > 2 && (
+                        <button type="button" className="fb-opt-suffix__delete" aria-label={`Delete button ${i + 1}`} title={o.to ? 'Delete button (its branch stays on the canvas)' : 'Delete button'} onClick={() => onRemoveOut(o.id)}>
+                          <Icon name="delete" size={16} />
+                        </button>
+                      )}
+                    </span>
+                  )}
+                />
+              </SortableRow>
+            ))}
+          </SortableList>
+          {/* Typing here adds a button (up to 8); it isn't a button until it has text, so it never blocks Save. */}
+          {opts.length < 8 && (
+            <div key={`new-${opts.length}`} className={`fb-option fb-option--new${`new-${opts.length}` !== firstEmptyKey.current ? ' is-entering' : ''}`}>
+              <span className="fb-option__handle is-idle" aria-hidden="true"><Icon name="drag" size={16} /></span>
+              <Input fullWidth value="" placeholder="Enter a value here" maxLength={40} suffix={<span className="fb-opt-suffix"><span className="fb-opt-suffix__count">0/40</span></span>} aria-label="New button" onChange={(e) => { if (e.target.value.trim()) add(e.target.value) }} />
             </div>
-          ))}
+          )}
         </div>
-        <Button variant="ghost" size="sm" iconLeft={<Icon name="add" size={16} />} disabled={opts.length >= 8} onClick={add}>Add button</Button>
         {saveField?.type === 'dropdown' && (
           <div className="fb-suggest">
             <span>Use the options of {saveField.label}:</span>
@@ -179,17 +198,15 @@ function ButtonsEditor({ step, onChange, onRemoveOut, setData }: { step: Step; o
           </div>
         )}
       </Section>
-      <Section label="When the visitor types instead">
-        <p className="fb-help fb-help--tight">Typed text that matches a button counts as picking it. Otherwise the buttons are shown once more.</p>
-        <Switch
-          label="Add an “Anything else” branch" checked={!!fallback}
-          onChange={(e) => {
-            if (e.target.checked) onChange((s) => ({ ...s, outs: [...s.outs, { id: uid('o'), label: 'Anything else', to: null, fallback: true }] }))
-            else if (fallback) onRemoveOut(fallback.id)
-          }}
-        />
-        {!fallback && <p className="fb-help fb-help--tight">Without it, a second reply that matches no button goes to the unassigned queue.</p>}
-      </Section>
+      {/* Like Intercom's "Let customer type": off keeps the visitor to the buttons. */}
+      <Switch label="Let visitor type" checked={typing} onChange={(e) => setData({ allowTyping: e.target.checked })} />
+      {/* One of the buttons can take typed replies that match no button; otherwise the buttons are shown again (PRD §8). */}
+      {typing && <SelectField
+        label="If a typed reply matches no button"
+        value={opts.some((o) => o.id === step.data.catchAll) ? step.data.catchAll : 'none'}
+        options={[{ value: 'none', label: 'Show the buttons again' }, ...opts.map((o) => ({ value: o.id, label: `Treat it as “${o.label.trim() || 'Untitled'}”` }))]}
+        onChange={(v) => setData({ catchAll: v === 'none' ? undefined : v })}
+      />}
       <SaveToField value={step.data.saveTo} types={['dropdown', 'text']} onChange={(saveTo) => setData({ saveTo })} />
     </>
   )
@@ -202,10 +219,8 @@ function ConditionEditor({ data, setData }: { data: StepData; setData: (p: Parti
   const any = data.match === 'any'
   const setRules = (next: Rule[]) => setData(fromRules(next))
   const setRule = (n: number, p: Partial<Rule>) => setRules(rules.map((r, i) => (i === n ? { ...r, ...p } : r)))
-  const unknown = [...new Set(rules.map((r) => fieldById(r.field)?.label).filter(Boolean))]
   return (
     <>
-      <p className="fb-help">Branches on what Omni already knows about the visitor: their contact, account and chat fields.</p>
       {rules.length > 1 && (
         <Section label="True when">
           <RadioGroup name="match" value={any ? 'any' : 'all'} onChange={(v) => setData({ match: v as 'all' | 'any' })}>
@@ -253,12 +268,6 @@ function ConditionEditor({ data, setData }: { data: StepData; setData: (p: Parti
       {rules.length < MAX_RULES && (
         <Button variant="ghost" size="sm" iconLeft={<Icon name="add" size={16} />} onClick={() => setRules([...rules, { id: uid('r') }])}>Add condition</Button>
       )}
-      {unknown.length > 0 && (
-        <div className="fb-explain">
-          <div><span className="fb-explain__tag is-true">True</span>Visitors where <b>{describeCondition(data)}</b></div>
-          <div><span className="fb-explain__tag">Otherwise</span>Everyone else, including visitors whose {unknown.join(' or ')} we don’t know (for example anonymous visitors)</div>
-        </div>
-      )}
     </>
   )
 }
@@ -267,10 +276,12 @@ function ConditionEditor({ data, setData }: { data: StepData; setData: (p: Parti
 
 function SaveToField({ value, types, onChange }: { value?: string; types: ('dropdown' | 'text' | 'number' | 'date')[]; onChange: (v: string | undefined) => void }) {
   useCustomFields()
-  const [creating, setCreating] = useState(false)
-  const list = activeFields().filter((c) => types.includes(c.type))
+  const [creating, setCreating] = useState<HTMLElement | null>(null)
+  const anchor = useRef<HTMLDivElement>(null)
+  // Keep the chosen field listed even when it's another type (the side sheet offers all four).
+  const list = activeFields().filter((c) => types.includes(c.type) || c.id === value)
   return (
-    <Section label="Save the answer to a custom field" hint="Optional">
+    <Section label="Save the answer to">
       <SelectField
         placeholder="Don’t save" value={value ?? 'none'}
         options={[
@@ -278,11 +289,11 @@ function SaveToField({ value, types, onChange }: { value?: string; types: ('drop
           ...list.map((c) => ({ value: c.id, label: c.label, description: `${fieldTypeLabel[c.type]} · ${c.scope} field`, icon: fieldTypeIcon[c.type] })),
           { value: '__new', label: 'Create a new field', icon: 'add' },
         ]}
-        onChange={(v) => { if (v === '__new') setCreating(true); else onChange(v === 'none' ? undefined : v) }}
+        onChange={(v) => { if (v === '__new') setCreating(anchor.current?.closest<HTMLElement>('.fb-panel') ?? document.body); else onChange(v === 'none' ? undefined : v) }}
       />
       {/* A field made here also lands in Chat-Support › Custom fields; this step then saves into it. */}
-      {creating && <CustomFieldSheet types={types} onClose={() => setCreating(false)} onCreated={(f) => { setCreating(false); onChange(f.id) }} />}
-      <p className="fb-help fb-help--tight">Agents always see the answer at the top of the chat, saved or not.</p>
+      <div ref={anchor} hidden />
+      {creating && <CustomFieldSheet container={creating} onClose={() => setCreating(null)} onCreated={(f) => { setCreating(null); onChange(f.id) }} />}
     </Section>
   )
 }
@@ -313,7 +324,7 @@ function AgentPicker({ multi, value, onChange }: { multi: boolean; value: string
   const picked = value.map(agentById).filter(Boolean)
   const options = agents.map((a) => ({ value: a.id, label: a.name, color: a.color, showStatus: true, status: a.online ? 'online' as const : 'offline' as const, description: a.online ? 'Available' : 'Away' }))
   return (
-    <Section label={multi ? 'Agents in the round robin' : 'Agent'} hint={multi ? `${picked.length} picked` : undefined}>
+    <Section label={multi ? 'Agents in the round robin' : 'Agent'}>
       <div ref={ref}>
         <Button variant="secondary" size="sm" iconLeft={<Icon name={multi ? 'team' : 'user'} size={16} />} onClick={() => setOpen((o) => !o)}>
           {multi ? 'Choose agents' : picked[0] ? 'Change agent' : 'Choose agent'}

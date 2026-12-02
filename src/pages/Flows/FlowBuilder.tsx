@@ -1,6 +1,7 @@
 // Full-screen flow builder: canvas in the middle, a right panel for editing the selected step or the issues list,
 // and the real chat widget at the bottom right of the canvas while testing.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { PanelSlot } from './PanelSlot'
 import { Icon } from '../../icons/Icon'
 import { Button } from '../../components/Button'
 import { Modal, ModalText } from '../../components/Modal'
@@ -14,7 +15,7 @@ import { Inspector } from './Inspector'
 import { TestWidget } from './TestPanel'
 import { Tabs } from '../../components/Tabs'
 import type { FlowsVariant } from './FlowsPage'
-import { isEnding, newStep, removalCount, removeStep, sameGraph, stepById, stepMeta, stepTitle, subtree, updateStep, validate } from './model'
+import { isEnding, newStep, removalCount, removeStep, sameGraph, stepById, stepMeta, stepTitle, subtree, updateStep, validate, copyStep } from './model'
 import type { Flow, Graph, Step, StepType } from './model'
 import './FlowBuilder.css'
 
@@ -86,11 +87,12 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
   const goTo = (id: string) => { setSelected(id); setPanel('step'); api.current?.focus(id) }
 
   // The tree lays itself out, so a new step only needs wiring in: after an open output, or between two steps.
-  const addStep = (type: StepType, t: AddTarget) => {
+  const addStep = (type: StepType | 'paste', t: AddTarget) => {
     const parent = stepById(graph, t.stepId)
     const out = parent?.outs.find((o) => o.id === t.outId)
     if (!parent || !out) return
-    const created = newStep(type)
+    const created = type === 'paste' ? (copied ? copyStep(copied) : null) : newStep(type)
+    if (!created) return
     if (t.insert && out.to && created.outs[0]) created.outs[0].to = out.to
     commit((g) => ({
       steps: [...g.steps.map((s) => (s.id === parent.id ? { ...s, outs: s.outs.map((o) => (o.id === out.id ? { ...o, to: created.id } : o)) } : s)), created],
@@ -99,6 +101,15 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
     setSelected(created.id)
     setPanel('step')
     requestAnimationFrame(() => requestAnimationFrame(() => api.current?.focus(created.id)))
+  }
+
+  // Duplicate: copy the step, then place it from any "+" or "Add step" (the picker offers "Paste" at the top).
+  const [copied, setCopied] = useState<Step | null>(null)
+  const duplicate = (id: string) => {
+    const s = stepById(graph, id)
+    if (!s || s.type === 'start') return
+    setCopied(s)
+    setBanner({ tone: 'info', text: `Copied “${stepTitle(s)}”. Press + or Add step where it should go, then pick Paste.` })
   }
 
   const deleteStep = (id: string) => {
@@ -160,6 +171,7 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undo(); return }
       if (typing) return
       if ((e.key === 'Delete' || e.key === 'Backspace') && selected) { e.preventDefault(); deleteStep(selected) }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd' && selected) { e.preventDefault(); duplicate(selected); return }
       if (e.key === 'Escape') { if (picker) setPicker(null); else if (panel === 'step') select(null); else if (test) closeTest() }
     }
     window.addEventListener('keydown', onKey)
@@ -207,14 +219,7 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
             issues={shownIssues} showErrors={showErrors} trace={test ? trace : undefined}
             heights={heights} onMeasure={onMeasure} apiRef={api}
           />
-          {banner && (
-            <div className={`fb-banner is-${banner.tone}`} role="status">
-              <Icon name={banner.tone === 'error' ? 'erroricon' : banner.tone === 'success' ? 'rightwithcircle' : 'info'} size={16} />
-              <span>{banner.text}</span>
-              {banner.action && <Button variant="secondary" size="xs" onClick={() => { banner.action!.run(); if (banner.action!.label === 'Undo') setBanner(null) }}>{banner.action.label}</Button>}
-              <button type="button" className="fb-banner__close" aria-label="Dismiss" onClick={() => setBanner(null)}><Icon name="close" size={14} /></button>
-            </div>
-          )}
+          {/* No banner: undo is ⌘/Ctrl+Z, and Save opens the issues list when something needs fixing. */}
           {test && (
             <TestWidget
               graph={graph} flowName={name} startAt={test.startAt} runKey={test.key}
@@ -226,20 +231,23 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
           )}
         </div>
 
+        {/* One slot for the side panel: it slides in when a panel opens; switching steps inside it doesn't replay the slide. */}
+        <PanelSlot show={panel === 'issues' || (panel === 'step' && !!sel)}>
         {panel === 'step' && sel && (
           <Inspector
             key={sel.id} step={sel} issues={shownIssues.filter((i) => i.stepId === sel.id)}
             onChange={(fn) => setGraph((g) => updateStep(g, sel.id, fn))}
             onRemoveOut={(outId) => removeOut(sel.id, outId)}
-            onDelete={() => deleteStep(sel.id)} onClose={() => select(null)} onTestFrom={() => startTest(sel.id)}
+            onDelete={() => deleteStep(sel.id)} onDuplicate={() => duplicate(sel.id)} onClose={() => select(null)} onTestFrom={() => startTest(sel.id)}
           />
         )}
         {panel === 'issues' && <IssuesPanel graph={graph} issues={shownIssues} onGoTo={goTo} onClose={() => setPanel(null)} />}
+        </PanelSlot>
       </div>
 
       <div ref={pickerAnchor} className="fb-picker-anchor" style={{ left: picker?.at.x ?? 0, top: (picker?.at.y ?? 0) - 4 }} />
       <Popover open={!!picker} onClose={() => setPicker(null)} anchorRef={pickerAnchor} gap={8}>
-        {picker && <BlockPicker insert={picker.target.insert} onPick={(t) => addStep(t, picker.target)} />}
+        {picker && <BlockPicker insert={picker.target.insert} copied={copied} onPick={(t) => addStep(t, picker.target)} />}
       </Popover>
 
       {confirm && (
@@ -260,9 +268,19 @@ const groups: { label: string; types: StepType[] }[] = [
   { label: 'End the branch', types: ['aiAgent', 'assign', 'end'] },
 ]
 
-function BlockPicker({ insert, onPick }: { insert: boolean; onPick: (t: StepType) => void }) {
+function BlockPicker({ insert, onPick, copied }: { insert: boolean; onPick: (t: StepType | 'paste') => void; copied?: Step | null }) {
+  // A duplicated step can go anywhere a new one can (an ending only at the end of a branch).
+  const canPaste = copied && !(insert && isEnding(copied.type))
   return (
     <div className="fb-picker" role="menu" aria-label="Add a step">
+      {canPaste && (
+        <div className="fb-picker__group">
+          <div className="fb-picker__label">Copied</div>
+          <div className={`fb-picker__row tone-${stepMeta[copied.type].tone}`}>
+            <ListItem compact label={`Paste ${stepMeta[copied.type].label}`} description={stepTitle(copied)} leading={<ListIcon name={stepMeta[copied.type].icon} background />} onClick={() => onPick('paste')} />
+          </div>
+        </div>
+      )}
       {groups.map((g) => {
         const list = g.types.filter((t) => !(insert && isEnding(t)))
         return (

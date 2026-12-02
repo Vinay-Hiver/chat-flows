@@ -28,11 +28,13 @@
 .fb-health.is-good { border-color: var(--successBorderLight); background: var(--successSurfaceSubtle); color: var(--successTextBody); }
 .fb-health.is-open { box-shadow: 0 0 0 2px var(--primaryBorderLighter); }
 
-.fb-main { display: flex; flex: 1; min-height: 0; }
+/* Canvas background ≈ #FCFDFD (HOT has no such token): 40% slate50 into white gives #FCFDFE. The strip around the floating panel matches. */
+.fb-root { --fb-canvas-bg: color-mix(in srgb, var(--slate50) 40%, var(--slateSurfaceWhite)); }
+.fb-main { position: relative; display: flex; flex: 1; min-height: 0; overflow: hidden; background: var(--fb-canvas-bg); }
 .fb-stage { position: relative; flex: 1; min-width: 0; }
 
 /* ---------- canvas ---------- */
-.fb-canvas { position: absolute; inset: 0; overflow: hidden; background-color: var(--slateSurfaceSubtle); background-image: radial-gradient(var(--slateBorderDefault) 1px, transparent 1.2px); cursor: grab; user-select: none; touch-action: none; }
+.fb-canvas { position: absolute; inset: 0; overflow: hidden; background-color: var(--fb-canvas-bg); background-image: radial-gradient(var(--slateBorderDefault) 1px, transparent 1.2px); cursor: grab; user-select: none; touch-action: none; }
 .fb-canvas.is-pan { cursor: grabbing; }
 .fb-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .fb-edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
@@ -73,7 +75,7 @@
 .fb-step__body { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
 .fb-step__body:empty { display: none; }
 .fb-bubble { padding: 8px 10px; border-radius: 4px 10px 10px 10px; background: var(--slateSurfaceSubtle); font-size: 14px; line-height: 20px; color: var(--slateTextBody); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.fb-bubble.is-empty, .fb-line.is-empty, .fb-rule.is-empty { color: var(--slateTextCaption); font-style: italic; }
+.fb-bubble.is-empty, .fb-line.is-empty, .fb-rule.is-empty { color: var(--slateTextCaption); }
 .fb-rule { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid var(--tone-bd); border-radius: 8px; background: var(--tone-bg); font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateTextTitle); }
 .fb-rule svg { color: var(--tone-fg); flex: none; }
 .fb-line { font-size: 14px; line-height: 20px; color: var(--slateTextBody); }
@@ -111,7 +113,8 @@
 .fb-picker__row [class*='icon'] { color: var(--tone-fg); }
 
 /* ---------- right panel ---------- */
-.fb-panel { display: flex; flex-direction: column; flex: none; width: 380px; border-left: 1px solid var(--slateBorderLight); background: var(--slateSurfaceWhite); min-height: 0; }
+/* The side panel floats: 10px from the top, right and bottom, rounded, with a soft shadow; the canvas colour shows around it */
+.fb-panel { display: flex; flex-direction: column; flex: none; width: 500px; min-height: 0; margin: 10px 10px 10px 0; overflow: hidden; border: 1px solid var(--slateBorderLight); border-radius: var(--radius12); background: var(--slateSurfaceWhite); box-shadow: 0 8px 24px color-mix(in srgb, var(--slateTextTitle) 8%, transparent), 0 1px 2px color-mix(in srgb, var(--slateTextTitle) 6%, transparent); }
 .fb-panel__head { display: flex; align-items: center; gap: 10px; padding: 14px 12px 14px 16px; border-bottom: 1px solid var(--slateBorderLight); }
 .fb-panel__titles { flex: 1; min-width: 0; }
 .fb-panel__titles h2 { margin: 0; font: var(--fontWeightMedium) 16px/24px var(--fontFamily); color: var(--slateTextTitle); }
@@ -122,7 +125,7 @@
 .fb-help--tight { margin-top: -4px; font-size: 12px; line-height: 18px; color: var(--slateTextCaption); }
 .fb-section { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .fb-section > * { max-width: 100%; }
-.fb-section__label { display: flex; justify-content: space-between; align-self: stretch; font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateTextBody); }
+.fb-section__label { display: flex; justify-content: space-between; align-self: stretch; font: var(--fontWeightMedium) 13px/19px var(--fontFamily); color: var(--slateTextBody); }
 .fb-section__hint { font-weight: var(--fontWeightRegular); font-size: 12px; color: var(--slateTextCaption); }
 .fb-options { display: flex; flex-direction: column; gap: 8px; align-self: stretch; }
 .fb-option { display: flex; align-items: center; gap: 8px; }
@@ -258,11 +261,81 @@
 .fb-rule-edit { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--slateBorderLight); border-radius: 10px; }
 .fb-rule-edit__head { display: flex; align-items: center; justify-content: space-between; margin: -4px -4px -4px 0; font: var(--fontWeightMedium) 12px/18px var(--fontFamily); color: var(--slateTextCaption); }
 
-/* ---------- Buttons block (Figma 22:40) ---------- */
-.fb-step--buttons .fb-chip { background: color-mix(in srgb, var(--tone-bg) 50%, transparent); }
-.fb-step--buttons .fb-step__kind { font-size: 13px; line-height: 19px; letter-spacing: 0; }
-.fb-step--buttons .fb-bubble { background: var(--slateSurfaceSubtle100Hover); }
-/* Footer: "Reply saved to" and the field as a chip */
-.fb-step__saved { display: flex; align-items: center; gap: 6px; padding: 12px; border-top: 1px solid var(--slateBorderLight); font: var(--fontWeightRegular) 12px/18px var(--fontFamily); color: var(--slateTextSubtle); }
-.fb-field-chip { display: inline-flex; align-items: center; gap: 4px; min-width: 0; padding: 4px; border: 1px solid var(--slateSurfaceSubtle200); border-radius: 6px; background: var(--slateSurfaceSubtle); font: var(--fontWeightRegular) 12px/14px var(--fontFamily); color: var(--slateTextBody); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* ---------- Buttons block (Figma 22:40), spacing from the HOT tokens ---------- */
+/* Figma 30:404: border only, no shadow */
+.fb-step--buttons { border-color: var(--slateSurfaceSubtle200); box-shadow: none; }
+.fb-step--buttons .fb-step__head { gap: var(--spacing2); padding: var(--spacing3); border-bottom-color: var(--slateSurfaceSubtle200); }
+.fb-step--buttons .fb-chip { border-radius: var(--radius6); }
+.fb-step--buttons .fb-step__kind { font: var(--fontWeightMedium) 13px/19px var(--fontFamily); letter-spacing: 0; }
+/* Each section (message, options, "Reply saved to") has 12px padding, 2px apart (Figma 30:404) */
+.fb-step--buttons .fb-step__body { padding: var(--spacing3); }
+.fb-step--buttons .fb-bubble { padding: var(--spacing2) var(--spacing25); border-radius: var(--radius6); background: var(--slateSurfaceSubtle100Hover); color: var(--slateTextBody); }
+/* Footer: "Reply saved to" and the field as a chip, 12px under the options (no rule) */
+.fb-step__saved { display: flex; align-items: center; gap: var(--spacing15); padding: 0 var(--spacing3) var(--spacing3); font: var(--fontWeightRegular) 12px/18px var(--fontFamily); color: var(--slateTextSubtle); }
+.fb-field-chip { display: inline-flex; align-items: center; gap: var(--spacing1); min-width: 0; padding: var(--spacing1); border: 1px solid var(--slateSurfaceSubtle200); border-radius: var(--radius6); background: var(--slateSurfaceSubtle); font: var(--fontWeightRegular) 12px/15px var(--fontFamily); color: var(--slateTextBody); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fb-field-chip svg { flex: none; color: var(--slateIconsSubtle); }
+
+/* Test controls: when the flow gets stuck, said here, outside the visitor's widget */
+.fb-tw-stuck { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 8px; padding: 10px 16px; border-top: 1px solid var(--errorBorderLight); background: var(--errorSurfaceSubtle); font: var(--fontWeightRegular) 12px/18px var(--fontFamily); color: var(--errorTextBody); }
+.fb-tw-stuck > svg { flex: none; margin-top: 2px; }
+.fb-tw-stuck > span { flex: 1; min-width: 0; }
+.fb-tw-stuck b { font-weight: var(--fontWeightMedium); color: var(--errorTextTitle); }
+.fb-tw-continues { margin: -12px 0 0; text-align: center; font: var(--fontWeightRegular) 12px/18px var(--fontFamily); color: var(--slateTextCaption); }
+
+/* Buttons list in the panel (Figma 30:1175): label 13/19, 10px to the list, rows 8px apart.
+   A row: drag handle (16px, half opacity) 2px from the field, then the delete icon 8px after. */
+.fb-options--list { display: flex; flex-direction: column; gap: var(--spacing2); align-self: stretch; }
+.fb-options__rows { display: flex; flex-direction: column; gap: var(--spacing2); }
+.fb-options--list .fb-option { display: flex; align-items: center; gap: var(--spacing2); }
+/* While dragged, no backing box: only the field itself lifts. */
+.fb-options--list .fb-option.is-dragging { background: none; border-color: transparent; box-shadow: none; }
+.fb-options--list .fb-option.is-dragging .hot-field__box { border-color: var(--slateBorderLight); box-shadow: 0 4px 12px color-mix(in srgb, var(--slateTextTitle) 8%, transparent); }
+/* 6px between the drag handle and the field (the row's gap is 8px) */
+.fb-options--list .fb-option > .fb-option__handle, .cf-value > .fb-option__handle { margin-right: calc(var(--spacing15) - var(--spacing2)); }
+.fb-option__handle { display: inline-flex; flex: none; color: var(--slateIconsSubtle); cursor: grab; opacity: 0.5; transition: opacity 120ms ease; touch-action: none; }
+.fb-option:hover .fb-option__handle:not(.is-idle) { opacity: 1; }
+.fb-option__handle.is-idle { cursor: default; }
+/* While dragged: the card lifts above the others and follows the pointer; the rest slide out of the way (dnd-kit transitions). */
+.fb-option.is-dragging { position: relative; z-index: 2; border-color: var(--primaryBorderDefault); box-shadow: 0 8px 20px color-mix(in srgb, var(--slateTextTitle) 14%, transparent); cursor: grabbing; }
+.fb-option.is-dragging .fb-option__handle { opacity: 1; cursor: grabbing; }
+.fb-option__handle { touch-action: none; }
+.fb-option__handle:focus-visible { outline: 2px solid var(--primaryBorderDefault); outline-offset: 2px; border-radius: var(--radius4); }
+/* Disabled delete in the Buttons / value lists: just the faded icon, no grey box behind it */
+.fb-options--list .fb-option button:disabled, .cf-value button:disabled { background: transparent; border-color: transparent; box-shadow: none; }
+
+/* Button fields: the count sits inside the field; hovering the row swaps it for Delete */
+.fb-opt-suffix { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 36px; font: var(--fontWeightRegular) 12px/18px var(--fontFamily); color: var(--slateTextSubtle); }
+.fb-opt-suffix__delete { display: none; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius4); background: transparent; color: var(--slateIconsSubtle); cursor: pointer; }
+.fb-opt-suffix__delete:hover { background: var(--slateSurfaceSubtle100Hover); color: var(--errorTextBody); }
+.fb-opt-suffix__delete:focus-visible { display: inline-flex; outline: 2px solid var(--primaryBorderDefault); outline-offset: 1px; }
+.fb-option:hover .fb-opt-suffix.can-delete .fb-opt-suffix__count { display: none; }
+.fb-option:hover .fb-opt-suffix.can-delete .fb-opt-suffix__delete { display: inline-flex; }
+/* Keyboard: tabbing into a field shows its Delete too */
+.fb-option:focus-within .fb-opt-suffix.can-delete .fb-opt-suffix__count { display: none; }
+.fb-option:focus-within .fb-opt-suffix.can-delete .fb-opt-suffix__delete { display: inline-flex; }
+
+/* The empty "next value" row eases in when the row above it becomes a real button or value, instead of popping in */
+@keyframes fb-row-in { from { opacity: 0; max-height: 0; transform: translateY(-6px); } to { opacity: 1; max-height: 60px; transform: none; } }
+.fb-option--new.is-entering, .cf-value.is-entering { animation: fb-row-in 240ms cubic-bezier(0.16, 1, 0.3, 1); }
+@media (prefers-reduced-motion: reduce) { .fb-option--new.is-entering, .cf-value.is-entering { animation: none; } }
+
+/* Step panel header (Figma 30:1938): grey bar, 16px padding, 16/24 medium title; 32px icon buttons 8px apart so the icons sit 24px apart, the last icon 16px from the edge */
+.fb-panel__head--edit { justify-content: space-between; gap: var(--spacing3); padding: var(--spacing3) var(--spacing2) var(--spacing3) var(--spacing4); background: var(--slateSurfaceSubtle100Hover); }
+.fb-panel__title { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--fontWeightMedium) 16px/24px var(--fontFamily); color: var(--slateTextBody); }
+.fb-panel__actions { display: flex; flex: none; align-items: center; gap: var(--spacing2); }
+
+/* The side panel slides in from the right when it opens: 16px of travel with a fade */
+.fb-panel-slot { display: flex; flex: none; min-height: 0; animation: fb-panel-in 320ms cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes fb-panel-in { from { opacity: 0; transform: translateX(16px); } }
+@media (prefers-reduced-motion: reduce) { .fb-panel-slot { animation: none; } }
+/* …and slides back out the same way when it closes */
+/* Exit: the entrance's values in reverse (0 → 16px, 1 → 0), same 320ms, and the same fast-start, slow-end curve */
+.fb-panel-slot.is-leaving { animation: fb-panel-out 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards; pointer-events: none; }
+/* While leaving, the panel floats over the canvas instead of holding its space, so the dotted canvas fills in behind it straight away */
+.fb-panel-slot.is-leaving { position: absolute; top: 0; right: 0; bottom: 0; z-index: 5; }
+@keyframes fb-panel-out { to { opacity: 0; transform: translateX(16px); } }
+@media (prefers-reduced-motion: reduce) { .fb-panel-slot.is-leaving { animation: none; } }
+/* Long field names end in "…" inside the chip; "Reply saved to" never wraps */
+.fb-step__saved-label { flex: none; white-space: nowrap; }
+.fb-field-chip { flex: 0 1 auto; max-width: 100%; }
+.fb-field-chip__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
