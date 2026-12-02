@@ -40,8 +40,18 @@ export function ConditionCard({ step: s, out }: { step: Step; out?: (i: number) 
         const o = out?.(bi)
         return (
           <div key={b.id} className={`fb-cc__box${o ? ` ${o.className}` : ''}`} {...(o?.attrs ?? {})}>
-            <div className="fb-cc__title"><b>{bi === 0 ? 'If' : 'Else if'}</b> <span>{b.match === 'any' ? 'any of' : 'all of'}</span></div>
-            {b.rules.some((r) => fieldById(r.field)) && <div className="fb-cc__rules">{b.rules.filter((r) => fieldById(r.field)).map((r, n) => <RuleLine key={r.id ?? n} rule={r} />)}</div>}
+            {(() => {
+              const shown = b.rules.filter((r) => fieldById(r.field))
+              const word = <b>{bi === 0 ? 'If' : 'Else if'}</b>
+              // One check reads as a sentence: "If Plan is Elite". "all of" / "any of" and the bracket only appear with two or more.
+              if (shown.length <= 1) return <div className="fb-cc__inline">{word}{shown[0] && <RuleLine rule={shown[0]} />}</div>
+              return (
+                <>
+                  <div className="fb-cc__title">{word} <span>{b.match === 'any' ? 'any of' : 'all of'}</span></div>
+                  <div className="fb-cc__rules">{shown.map((r, n) => <RuleLine key={r.id ?? n} rule={r} />)}</div>
+                </>
+              )
+            })()}
             {o?.dot}
           </div>
         )

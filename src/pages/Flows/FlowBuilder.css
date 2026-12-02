@@ -418,3 +418,7 @@
 .fb-escalate__avatars > * + * { margin-left: -6px; }
 .fb-escalate__more { font: var(--text-body-sm-medium); color: var(--slateTextTitle); }
 .fb-escalate__none { color: var(--slateTextCaption); }
+/* A single check sits on the same line as If / Else if, without the bracket */
+.fb-cc__inline { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--spacing15); min-height: 20px; }
+.fb-cc__inline > b { font: var(--text-body-sm-medium); color: var(--slateTextBody); }
+.fb-cc__inline .fb-cc__rule::before, .fb-cc__inline .fb-cc__rule::after { content: none; }

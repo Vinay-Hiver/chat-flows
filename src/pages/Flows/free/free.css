@@ -100,3 +100,8 @@
 .fb-free .show-errors .fb-cc__box--out.is-empty .fb-port__dot { border-color: var(--errorBorderDefault); }
 /* Condition connectors sit on the card edge, clear of the branch boxes (the generic port rule would put them on the box edge) */
 .fb-free .fb-step .fb-cc__box--out .fb-port__dot { right: calc(-1 * var(--spacing3) - 7px); }
+/* "Add next step" looks and behaves like the insert + on a line: a 22px circle, light border, white fill;
+   on hover (or while its menu is open) it grows a little and fills with the primary colour */
+.fb-free .fb-ghost { width: 22px; height: 22px; margin-top: -11px; padding: 0; justify-content: center; gap: 0; border: 1px solid var(--slateBorderDefault); border-radius: 50%; background: var(--slateSurfaceWhite); color: var(--slateTextSubtle); transition: transform 0.12s, background-color 0.12s, border-color 0.12s, color 0.12s; }
+.fb-free .fb-ghost:hover, .fb-free .fb-ghost.is-open { transform: scale(1.15); border-style: solid; border-color: var(--primarySurfaceDefault); background: var(--primarySurfaceDefault); color: var(--slateSurfaceWhite); }
+.fb-free .show-errors .fb-ghost, .fb-free .fb-ghost.is-stuck { border-color: var(--errorBorderDefault); color: var(--errorTextBody); }

@@ -281,12 +281,11 @@ export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onA
           <button
             key={`g${g.key}`} type="button"
             className={`fb-ghost${pendingAdd?.outId === g.t.outId ? ' is-open' : ''}${g.stuck ? ' is-stuck' : ''}`}
+            aria-label={g.stuck ? 'Leads nowhere: add a next step' : 'Add next step'} title={g.stuck ? 'Leads nowhere: add a next step' : 'Add next step'}
             style={{ left: g.x, top: g.y }}
             onPointerDown={(ev) => ev.stopPropagation()} onClick={(ev) => addAt(g.t, ev)}
           >
             <Icon name="add" size={14} />
-            <span className="fb-ghost__ok">Add next step</span>
-            <span className="fb-ghost__err">Leads nowhere · add a step</span>
           </button>
         ))}
 

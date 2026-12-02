@@ -257,7 +257,7 @@ const GAP = 36
 export type Box = { x1: number; y1: number; x2: number; y2: number }
 /** Width the card takes on the free canvas, and how far an "Add next step" pill reaches past an open port. */
 export const FREE_NODE_W = 300
-export const GHOST_REACH = 270
+export const GHOST_REACH = 80
 /** A card's box, plus a box for the "Add next step" pill beside each port that leads nowhere. */
 export function footprint(s: Step, h: number, ports: Record<string, number> = {}): Box[] {
   const boxes: Box[] = [{ x1: s.x, y1: s.y, x2: s.x + FREE_NODE_W, y2: s.y + h }]
