@@ -12,6 +12,7 @@ import type { NavTarget } from './pages/Nps/nav'
 import { SharedInboxesPage } from './pages/SharedInboxes'
 import { WidgetDesignOptionsPage } from './pages/WidgetDesignOptions/WidgetDesignOptionsPage'
 import { ChatInteractionPage } from './pages/ChatInteraction/ChatInteractionPage'
+import { ModalOptionsPage } from './pages/Flows/ModalOptionsPage'
 
 const path = window.location.pathname.replace(/\/$/, '')
 const isOptions = path === '/options'
@@ -26,6 +27,7 @@ export default function App() {
     if (PAGES.includes(id as Page)) setRoute((r) => ({ page: id as Page, target, visit: r.visit + 1 }))
   }
   const key = route.visit
+  if (path === '/modal.html' || path === '/modal') return <ModalOptionsPage />
   if (path === '/chat-interaction') return <ChatInteractionPage />
   if (route.page === 'admin' && isOptions) {
     return <SharedInboxesPage channel="chat" inboxId="chat-support" settingsItem="widgetDesign" widgetDesign={WidgetDesignOptionsPage} onNavigate={navigate} />

@@ -1,11 +1,12 @@
 // The right panel for the selected step. Every change applies straight away (no Save/Cancel inside the panel).
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Icon } from '../../icons/Icon'
 import { Button } from '../../components/Button'
 import { Input } from '../../components/Input'
 import { Textarea } from '../../components/Textarea'
 import { Switch } from '../../components/Switch'
+import { Tabs } from '../../components/Tabs'
 import { Popover } from '../../components/Popover'
 import { Dropdown } from '../../components/Dropdown'
 import type { DropdownOption } from '../../components/Dropdown/Dropdown'
@@ -15,7 +16,7 @@ import { ListIcon, ListItem } from '../../components/List'
 import { Tooltip } from '../../components/Tooltip'
 import { CustomFieldSheet } from './CustomFieldForm'
 import { SortableList, SortableRow } from './Sortable'
-import { activeFields, agents, agentById, describeCondition, fieldById, fieldTypeIcon, fieldTypeLabel, fromRules, MAX_RULES, needsValue, operatorLabel, operatorsFor, rulesOf, stepMeta, uid, useCustomFields, buttonLabel, branchesOf, syncFieldOptions } from './model'
+import { activeFields, agents, agentById, describeCondition, fieldById, fieldTypeIcon, fieldTypeLabel, fromRules, MAX_RULES, needsValue, operatorLabel, operatorsFor, rulesOf, stepMeta, uid, useCustomFields, buttonLabel, branchesOf } from './model'
 import type { Branch, Issue, Operator, RouteMode, Rule, Step, StepData } from './model'
 
 type Props = {
@@ -51,11 +52,11 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onDup
         <div className="fb-panel__actions">
           {/* Step actions together, then a divider, then Close (which only hides the panel) */}
           {step.type !== 'start' && (<span className="fb-panel__tools">
-            {onDuplicate && <Tooltip content="Duplicate (⌘D)" placement="bottom" portal><Button variant="ghost" size="sm" iconOnly aria-label="Duplicate step" onClick={onDuplicate}><Icon name="emailtemplates" size={16} /></Button></Tooltip>}
-            <Tooltip content="Delete step" placement="bottom" portal><Button variant="ghost" size="sm" iconOnly aria-label="Delete step" onClick={onDelete}><Icon name="delete" size={16} /></Button></Tooltip>
+            {onDuplicate && <Tooltip content="Duplicate" placement="top" portal><Button variant="ghost" size="sm" iconOnly aria-label="Duplicate step" onClick={onDuplicate}><Icon name="duplicate" size={16} /></Button></Tooltip>}
+            <Tooltip content="Delete step" placement="top" portal><Button variant="ghost" size="sm" iconOnly aria-label="Delete step" onClick={onDelete}><Icon name="delete" size={16} /></Button></Tooltip>
           </span>)}
           {step.type !== 'start' && <span className="fb-panel__sep" aria-hidden="true" />}
-          <Tooltip content="Close" placement="bottom" portal><Button variant="ghost" size="sm" iconOnly aria-label="Close" onClick={onClose}><Icon name="close" size={16} /></Button></Tooltip>
+          <Tooltip content="Close" placement="top" portal><Button variant="ghost" size="sm" iconOnly aria-label="Close" onClick={onClose}><Icon name="close" size={16} /></Button></Tooltip>
         </div>
       </header>
 
@@ -141,13 +142,7 @@ function ButtonsEditor({ step, onChange, onRemoveOut, setData }: { step: Step; o
     // Keep typing in the new button's own field.
     requestAnimationFrame(() => { const el = document.querySelector<HTMLInputElement>(`[data-option="${id}"] input`); el?.focus(); el?.setSelectionRange(el.value.length, el.value.length) })
   }
-  const saveField = fieldById(step.data.saveTo)
   const typing = step.data.allowTyping !== false
-  // A dropdown made from these buttons follows their labels as they change.
-  const labelsKey = opts.map((o) => buttonLabel(step, o)).join('\u0001')
-  useEffect(() => {
-    if (saveField?.sourceStep === step.id) syncFieldOptions(saveField.id, labelsKey.split('\u0001'))
-  }, [labelsKey, saveField?.id, saveField?.sourceStep, step.id])
   // The empty row only animates when it appears after typing, not when the panel first opens.
   const firstEmptyKey = useRef(`new-${opts.length}`)
   // Drag a card by its handle to reorder (dnd-kit); the canvas and the widget follow the new order. "Anything else" stays last.
@@ -205,7 +200,7 @@ function ButtonsEditor({ step, onChange, onRemoveOut, setData }: { step: Step; o
           </label>
         </div>
       </Section>
-      <SaveToField value={step.data.saveTo} types={['text']} onChange={(saveTo) => setData({ saveTo })} fromButtons={{ stepId: step.id, labels: opts.map((o) => buttonLabel(step, o)) }} />
+      <SaveToField value={step.data.saveTo} types={['text', 'dropdown']} onChange={(saveTo) => setData({ saveTo })} />
     </>
   )
 }
@@ -234,9 +229,14 @@ function ConditionEditor({ step, onChange }: { step: Step; onChange: Props['onCh
       {b.rules.map((r, n) => (
         <Fragment key={r.id ?? n}>
           {n > 0 && (
-            <button type="button" className="fb-cond__join" title="Switch between AND and OR" onClick={() => setBranches(branches.map((x, i) => (i === bi ? { ...x, match: x.match === 'any' ? 'all' : 'any' } : x)))}>
-              {b.match === 'any' ? 'or' : 'and'}
-            </button>
+            <Tabs
+              className="fb-cond__join-tabs"
+              variant="filled"
+              aria-label="Match conditions"
+              value={b.match === 'any' ? 'any' : 'all'}
+              tabs={[{ value: 'all', label: 'AND' }, { value: 'any', label: 'OR' }]}
+              onChange={(m) => setBranches(branches.map((x, i) => (i === bi ? { ...x, match: m as 'all' | 'any' } : x)))}
+            />
           )}
           <RuleBox rule={r} canRemove={b.rules.length > 1}
             onChange={(p) => setRules(bi, b.rules.map((x, i) => (i === n ? { ...x, ...p } : x)))}
@@ -283,7 +283,6 @@ function RuleBox({ rule: r, canRemove, onChange, onRemove }: { rule: Rule; canRe
     <div className="fb-cond__box">
       <div className="fb-cond__box-head">
         <span className="fb-cond__box-label">Condition</span>
-        <Tooltip content="Checks what Omni knows about the user, from their contact, account and chat fields" portal><span className="fb-cond__info"><Icon name="info" size={14} /></span></Tooltip>
         {canRemove && <Button variant="ghost" size="xs" iconOnly aria-label="Remove condition" title="Remove" onClick={onRemove}><Icon name="close" size={14} /></Button>}
       </div>
       <SelectField
@@ -315,13 +314,12 @@ function RuleBox({ rule: r, canRemove, onChange, onRemove }: { rule: Rule; canRe
 
 // ---------- Shared fields ----------
 
-function SaveToField({ value, types, onChange, fromButtons }: { value?: string; types: ('dropdown' | 'text' | 'number' | 'date')[]; onChange: (v: string | undefined) => void; fromButtons?: { stepId: string; labels: string[] } }) {
+function SaveToField({ value, types, onChange }: { value?: string; types: ('dropdown' | 'text' | 'number' | 'date')[]; onChange: (v: string | undefined) => void }) {
   useCustomFields()
   const [creating, setCreating] = useState<HTMLElement | null>(null)
   const anchor = useRef<HTMLDivElement>(null)
-  // Buttons list text fields plus any dropdown made from these buttons; other dropdowns are hidden (their options
-  // would have to match the labels by hand). The chosen field always stays listed.
-  const list = activeFields().filter((c) => types.includes(c.type) || c.id === value || (fromButtons && c.sourceStep === fromButtons.stepId))
+  // List matching field types, plus the currently selected field so it never disappears.
+  const list = activeFields().filter((c) => types.includes(c.type) || c.id === value)
   const open = () => setCreating(anchor.current?.closest<HTMLElement>('.fb-panel') ?? document.body)
   return (
     <Section label="Save the answer to">
@@ -334,15 +332,14 @@ function SaveToField({ value, types, onChange, fromButtons }: { value?: string; 
         searchable searchPlaceholder="Search custom fields"
         onChange={(v) => onChange(v === 'none' ? undefined : v)}
         footer={(close) => (
-          <ListItem compact label={fromButtons ? 'Create a dropdown from these buttons' : 'Create a new custom field'} leading={<ListIcon name="add" background />} onClick={() => { close(); open() }} />
+          <ListItem compact label="Create a new custom field" leading={<ListIcon name="add" background />} onClick={() => { close(); open() }} />
         )}
       />
-      {/* A field made here also lands in Chat-Support › Custom fields; this step then saves into it. From Buttons it opens
-          on a Dropdown already holding the button labels, and stays in step with them. */}
+      {/* A field made here also lands in Chat-Support › Custom fields; this step then saves into it. */}
       <div ref={anchor} hidden />
       {creating && (
         <CustomFieldSheet
-          container={creating} prefill={fromButtons?.labels} sourceStep={fromButtons?.stepId}
+          container={creating}
           onClose={() => setCreating(null)} onCreated={(f) => { setCreating(null); onChange(f.id) }}
         />
       )}

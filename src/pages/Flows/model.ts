@@ -249,18 +249,22 @@ export const removalCount = (g: Graph, id: string) => {
 }
 
 // Used by the free-canvas builder (/normal) only.
+/** Minimum default spacing between two cards (6 dots on the 20px grid). */
+export const MIN_CARD_GAP = 120
 /** Lays the tree out left to right. `heights` are the measured heights of the cards. */
-export const COL = 360 // card width + 60px gap
-const GAP = 36
+export const COL = 440 // card width (320) + 120px (6-dot) gap
+const GAP = MIN_CARD_GAP
 // ---------- Free canvas: the space a card takes up ----------
 
 export type Box = { x1: number; y1: number; x2: number; y2: number }
 /** Width the card takes on the free canvas, and how far an "Add next step" pill reaches past an open port. */
-export const FREE_NODE_W = 300
+export const FREE_NODE_W = 320
 export const GHOST_REACH = 80
+/** A card's own box. */
+export const cardBox = (s: Step, h: number): Box => ({ x1: s.x, y1: s.y, x2: s.x + FREE_NODE_W, y2: s.y + h })
 /** A card's box, plus a box for the "Add next step" pill beside each port that leads nowhere. */
 export function footprint(s: Step, h: number, ports: Record<string, number> = {}): Box[] {
-  const boxes: Box[] = [{ x1: s.x, y1: s.y, x2: s.x + FREE_NODE_W, y2: s.y + h }]
+  const boxes: Box[] = [cardBox(s, h)]
   for (const o of s.outs) {
     const oy = ports[o.id]
     if (!o.to && oy != null) boxes.push({ x1: s.x + FREE_NODE_W, y1: s.y + oy - 20, x2: s.x + FREE_NODE_W + GHOST_REACH, y2: s.y + oy + 20 })
@@ -282,16 +286,24 @@ export function autoLayout(g: Graph, heights: Record<string, number>, ports: Rec
     const kidsSpan = kids.reduce((a, k) => a + span(k), 0) + (kids.length > 0 ? empties * 44 : 0)
     return Math.max(own, kidsSpan)
   }
-  const place = (id: string, depth: number, top: number) => {
+  const place = (id: string, depth: number, top: number): number => {
     const s = stepById(g, id)!
     const total = span(id)
-    pos[id] = { x: depth * COL, y: top + total / 2 - h(id) / 2 }
+    if (s.outs.length === 1 && s.outs[0].to) {
+      const childY = place(s.outs[0].to, depth + 1, top)
+      const y0 = Math.min(childY, top + total - h(id) - GAP)
+      pos[id] = { x: depth * COL, y: y0 }
+      return y0
+    }
+    const y0 = s.outs.length === 0 ? top : top + total / 2 - h(id) / 2
+    pos[id] = { x: depth * COL, y: y0 }
     let y = top
     for (const o of s.outs) {
       if (!o.to) { if (s.outs.some((x) => x.to)) y += 44; continue }
       place(o.to, depth + 1, y)
       y += span(o.to)
     }
+    return y0
   }
   const start = g.steps.find((s) => s.type === 'start')
   if (!start) return g
@@ -299,15 +311,63 @@ export function autoLayout(g: Graph, heights: Record<string, number>, ports: Rec
   // Land on the free canvas's 20px dot grid, the same grid dragged cards snap to.
   const snap = (v: number) => Math.round(v / 20) * 20
   const laid = g.steps.map((s) => (pos[s.id] ? { ...s, x: snap(pos[s.id].x), y: snap(pos[s.id].y) } : { ...s }))
-  // Nothing may sit on another card or on an "Add next step" pill: left to right, top to bottom, move a card down until it's clear.
-  const placed: Box[][] = []
+  // Keep at least MIN_CARD_GAP (6 dots) between cards and 20px clear around "Add next step" pills.
+  const placed: { card: Box; all: Box[] }[] = []
   const order = [...laid].sort((a, b) => a.x - b.x || a.y - b.y)
   for (const s of order) {
     let guard = 0
-    while (placed.some((p) => collides(footprint(s, h(s.id), ports[s.id]), p)) && guard++ < 400) s.y += 20
-    placed.push(footprint(s, h(s.id), ports[s.id]))
+    while (
+      placed.some((p) => collides([cardBox(s, h(s.id))], [p.card], MIN_CARD_GAP) || collides(footprint(s, h(s.id), ports[s.id]), p.all))
+      && guard++ < 400
+    ) s.y += 20
+    placed.push({ card: cardBox(s, h(s.id)), all: footprint(s, h(s.id), ports[s.id]) })
   }
   return { steps: laid }
+}
+
+/**
+ * Returns the minimal `{ x, y }` pan needed to keep `box` clear of the canvas edges (and any side sheet on the right),
+ * or `null` when the box is already comfortably inside the viewport.
+ */
+export function panToKeepInView(
+  vw: number,
+  vh: number,
+  view: { x: number; y: number; k: number },
+  box: Box,
+  pad: { left?: number; right?: number; top?: number; bottom?: number } = {},
+): { x: number; y: number } | null {
+  if (vw <= 0 || vh <= 0) return null
+  const padL = pad.left ?? 40
+  const padR = pad.right ?? 48
+  const padT = pad.top ?? 40
+  const padB = pad.bottom ?? 40
+  const left = box.x1 * view.k + view.x
+  const right = box.x2 * view.k + view.x
+  const top = box.y1 * view.k + view.y
+  const bottom = box.y2 * view.k + view.y
+  const bw = right - left
+  const bh = bottom - top
+
+  let dx = 0
+  if (right > vw - padR) {
+    dx = vw - padR - right
+    if (bw <= vw - padL - padR && left + dx < padL) dx = padL - left
+    else if (left + dx < padL) dx = padL - left
+  } else if (left < padL && bw <= vw - padL - padR) {
+    dx = padL - left
+  }
+
+  let dy = 0
+  if (bottom > vh - padB) {
+    dy = vh - padB - bottom
+    if (bh <= vh - padT - padB && top + dy < padT) dy = padT - top
+    else if (top + dy < padT) dy = padT - top
+  } else if (top < padT && bh <= vh - padT - padB) {
+    dy = padT - top
+  }
+
+  if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return null
+  return { x: view.x + dx, y: view.y + dy }
 }
 
 // ---------- Validation ----------

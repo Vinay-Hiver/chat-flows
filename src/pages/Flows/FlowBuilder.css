@@ -94,8 +94,6 @@
 .fb-zoom button:hover { background: var(--slateSurfaceSubtle100Hover); }
 .fb-zoom__pct { font-size: 12px; line-height: 18px; color: var(--slateTextCaption); padding: 2px 0; }
 .fb-zoom__minus { width: 10px; height: 1.5px; border-radius: 1px; background: currentColor; }
-.fb-hint { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); padding: 4px 12px; border-radius: 999px; background: color-mix(in srgb, var(--slateSurfaceWhite) 85%, transparent); font-size: 12px; line-height: 18px; color: var(--slateTextCaption); pointer-events: none; white-space: nowrap; }
-.fb-empty { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); padding: 8px 16px; border-radius: 8px; background: var(--slateSurfaceWhite); border: 1px solid var(--slateBorderLight); font-size: 14px; line-height: 20px; pointer-events: none; }
 
 .fb-banner { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: 10px; max-width: min(720px, calc(100% - 48px)); padding: 10px 12px 10px 14px; border: 1px solid; border-radius: 10px; font-size: 14px; line-height: 20px; box-shadow: 0 6px 18px color-mix(in srgb, var(--slateTextTitle) 10%, transparent); }
 .fb-banner svg { flex: none; }
@@ -105,13 +103,20 @@
 .fb-banner__close { display: inline-flex; padding: 4px; border: 0; border-radius: 4px; background: none; color: inherit; cursor: pointer; opacity: 0.7; }
 .fb-banner__close:hover { opacity: 1; }
 
-/* ---------- add-a-step menu ---------- */
+/* ---------- add-a-step menu (Figma 42:2904) ---------- */
 .fb-picker-anchor { position: fixed; width: 1px; height: 1px; pointer-events: none; }
-.fb-picker { width: 320px; padding: 6px; border: 1px solid var(--slateBorderLight); border-radius: 10px; background: var(--slateSurfaceWhite); box-shadow: 0 8px 24px color-mix(in srgb, var(--slateTextTitle) 14%, transparent); }
-.fb-picker__group + .fb-picker__group { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--slateBorderLight); }
-.fb-picker__label { padding: 6px 8px 2px; font: var(--fontWeightMedium) 12px/18px var(--fontFamily); color: var(--slateTextCaption); }
-.fb-picker__note { padding: 4px 8px 8px; font-size: 12px; line-height: 18px; color: var(--slateTextCaption); }
-.fb-picker__row [class*='icon'] { color: var(--tone-fg); }
+.fb-picker { display: flex; flex-direction: column; gap: var(--spacing4); box-sizing: border-box; width: 308px; padding: var(--spacing4); border: 1px solid var(--slateBorderLight); border-radius: var(--radius8); background: var(--slateSurfaceWhite); box-shadow: 0 8px 24px color-mix(in srgb, var(--slateTextTitle) 14%, transparent); }
+.fb-picker__group { display: flex; flex-direction: column; gap: 7px; }
+.fb-picker__group + .fb-picker__group { padding-top: var(--spacing4); border-top: 1px solid var(--slate150); }
+.fb-picker__label { font: var(--text-body-xs-medium); color: var(--slateTextSubtle); }
+.fb-picker__items { display: flex; flex-direction: column; gap: 2px; }
+.fb-picker__item { display: flex; align-items: center; gap: var(--spacing15); width: calc(100% + 12px); margin: 0 -6px; padding: 5px 6px; border: 0; border-radius: var(--radius6); background: transparent; text-align: left; font: var(--text-body-md-regular); color: var(--slateTextBody); cursor: pointer; transition: background-color 0.1s ease; }
+.fb-picker__item:hover, .fb-picker__item:focus-visible { outline: none; background: var(--slateSurfaceSubtle); }
+.fb-picker__item:focus-visible { box-shadow: inset 0 0 0 1.5px var(--primaryBorderDefault); }
+.fb-picker__icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: var(--radius4); background: var(--slateSurfaceSubtle100Hover); color: var(--slateIconsActive); }
+.fb-picker__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-picker__sub { flex: none; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--fontWeightRegular) 12px/18px var(--fontFamily); color: var(--slateTextCaption); }
+.fb-picker__note { padding: 2px 0; font-size: 12px; line-height: 18px; color: var(--slateTextCaption); }
 
 /* ---------- right panel ---------- */
 /* The side panel floats: 10px from the top, right and bottom, rounded, with a soft shadow; the canvas colour shows around it */
@@ -370,13 +375,11 @@
 .fb-cond__title { margin: 0; font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateTextTitle); }
 .fb-cond__title.is-muted { color: var(--slateTextSubtle); }
 .fb-cond__box { display: flex; flex-direction: column; gap: var(--spacing2); align-self: stretch; padding: var(--spacing3) var(--spacing4) var(--spacing4); border-radius: var(--radius12); background: var(--slateSurfaceSubtle); }
-.fb-cond__box-head { display: flex; align-items: center; gap: var(--spacing15); min-height: 24px; }
-.fb-cond__box-head > :last-child:not(.fb-cond__info) { margin-left: auto; }
+.fb-cond__box-head { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing15); min-height: 24px; }
 .fb-cond__box-label { font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateTextSubtle); }
-.fb-cond__info { display: inline-flex; color: var(--slateIconsSubtle); cursor: help; }
 .fb-cond__box .fb-select { align-self: stretch; }
-.fb-cond__join { align-self: center; padding: 0 var(--spacing2); border: 1px solid var(--slateBorderLight); border-radius: var(--radius4); background: var(--slateSurfaceWhite); font: var(--fontWeightMedium) 11px/18px var(--fontFamily); text-transform: uppercase; letter-spacing: 0.04em; color: var(--slateTextSubtle); cursor: pointer; }
-.fb-cond__join:hover { border-color: var(--slateBorderDefault); color: var(--slateTextBody); }
+.fb-cond__join-tabs { align-self: center; }
+.fb-cond__join-tabs .hot-tab { width: 72px; }
 /* Condition card: an "Else if" marker between branches */
 .fb-rules__branch { align-self: flex-start; margin-top: 4px; font: var(--fontWeightMedium) 12px/18px var(--fontFamily); color: var(--slateTextSubtle); }
 /* Operator and value side by side (2 : 3); the operator takes the full row when there's no value (e.g. "Is known") */

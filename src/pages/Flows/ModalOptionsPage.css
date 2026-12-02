@@ -1,0 +1,508 @@
+/* Individual block-picker card explorations (/modal.html). Uses HOT tokens only. */
+
+.mc-page {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  min-height: 0;
+  background: var(--slateSurfaceWhite);
+  font-family: var(--fontFamily);
+  color: var(--slateTextBody);
+}
+
+.mc-header {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--slateBorderLight);
+  background: var(--slateSurfaceWhite);
+}
+
+.mc-header__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mc-header__titles {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.mc-header__title {
+  margin: 0;
+  font: var(--fontWeightSemiBold) 16px/22px var(--fontFamily);
+  color: var(--slateTextTitle);
+}
+
+.mc-header__sub {
+  margin: 0;
+  font: var(--fontWeightRegular) 13px/18px var(--fontFamily);
+  color: var(--slateTextSubtle);
+}
+
+.mc-header__right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mc-stage {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 28px 24px 48px;
+  background-color: color-mix(in srgb, var(--slate50) 55%, var(--slateSurfaceWhite));
+  background-image: radial-gradient(var(--slateBorderDefault) 1px, transparent 1.2px);
+  background-size: 20px 20px;
+}
+
+.mc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  gap: 24px;
+  max-width: 1400px;
+  margin: 0 auto;
+  align-items: start;
+}
+
+.mc-specimen {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--slateBorderLight);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--slateSurfaceWhite) 90%, transparent);
+  backdrop-filter: blur(4px);
+}
+
+.mc-specimen__head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mc-specimen__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mc-specimen__name {
+  margin: 0;
+  font: var(--fontWeightSemiBold) 14px/20px var(--fontFamily);
+  color: var(--slateTextTitle);
+}
+
+.mc-specimen__tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--slateSurfaceSubtle);
+  font: var(--fontWeightMedium) 11px/16px var(--fontFamily);
+  color: var(--slateTextSubtle);
+  white-space: nowrap;
+}
+
+.mc-specimen__about {
+  margin: 0;
+  font: var(--fontWeightRegular) 12px/18px var(--fontFamily);
+  color: var(--slateTextSubtle);
+}
+
+/* Realistic popover shell holding either 2 sample cards or all 7 */
+.mc-popover {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 344px;
+  margin: 0 auto;
+  padding: 8px;
+  border: 1px solid var(--slateBorderLight);
+  border-radius: 12px;
+  background: var(--slateSurfaceWhite);
+  box-shadow:
+    0 10px 28px color-mix(in srgb, var(--slateTextTitle) 10%, transparent),
+    0 2px 6px color-mix(in srgb, var(--slateTextTitle) 5%, transparent);
+}
+
+.mc-popover--wide {
+  max-width: 400px;
+}
+
+.mc-popover__label {
+  padding: 4px 8px 6px;
+  font: var(--fontWeightMedium) 11px/16px var(--fontFamily);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--slateTextCaption);
+}
+
+.mc-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mc-stack--spaced {
+  gap: 8px;
+}
+
+.mc-stack--grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* Shared icon chip */
+.mc-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--tone-bg);
+  color: var(--tone-fg);
+}
+
+.mc-chip--22 { width: 22px; height: 22px; border-radius: 6px; }
+.mc-chip--28 { width: 28px; height: 28px; border-radius: 8px; }
+.mc-chip--32 { width: 32px; height: 32px; border-radius: 8px; }
+.mc-chip--36 { width: 36px; height: 36px; border-radius: 10px; }
+
+.mc-title {
+  font: var(--fontWeightMedium) 14px/20px var(--fontFamily);
+  color: var(--slateTextTitle);
+}
+
+.mc-sub {
+  font: var(--fontWeightRegular) 12px/17px var(--fontFamily);
+  color: var(--slateTextSubtle);
+}
+
+/* =========================================================
+   Option 1: Classic Left Icon (Centered)
+   ========================================================= */
+.mc-opt-1 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  font-family: var(--fontFamily);
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.mc-opt-1:hover,
+.mc-opt-1.is-picked {
+  background: var(--slateSurfaceSubtle);
+}
+
+.mc-opt-1__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+/* =========================================================
+   Option 2: Inline Header Icon + Full-Width Subtext
+   ========================================================= */
+.mc-opt-2 {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  padding: 10px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  font-family: var(--fontFamily);
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.mc-opt-2:hover,
+.mc-opt-2.is-picked {
+  background: var(--slateSurfaceSubtle);
+}
+
+.mc-opt-2__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* =========================================================
+   Option 3: Framed Card + Hover Accent & Arrow
+   ========================================================= */
+.mc-opt-3 {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid var(--slateBorderLight);
+  border-radius: 10px;
+  background: var(--slateSurfaceWhite);
+  text-align: left;
+  font-family: var(--fontFamily);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.14s ease;
+}
+
+.mc-opt-3 .mc-chip {
+  border: 1px solid color-mix(in srgb, var(--tone-bd) 55%, transparent);
+}
+
+.mc-opt-3:hover,
+.mc-opt-3.is-picked {
+  border-color: var(--tone-bd);
+  background: color-mix(in srgb, var(--tone-bg) 35%, var(--slateSurfaceWhite));
+  transform: translateY(-1px);
+}
+
+.mc-opt-3__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mc-opt-3__arrow {
+  flex: none;
+  margin-top: 3px;
+  color: var(--slateIconsSubtle);
+  opacity: 0;
+  transform: translateX(-3px);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+.mc-opt-3:hover .mc-opt-3__arrow,
+.mc-opt-3.is-picked .mc-opt-3__arrow {
+  opacity: 1;
+  transform: translateX(0);
+  color: var(--tone-fg);
+}
+
+/* =========================================================
+   Option 4: Stacked Vertical Tile (2-Column Grid)
+   ========================================================= */
+.mc-opt-4 {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--slateBorderLight);
+  border-radius: 10px;
+  background: var(--slateSurfaceWhite);
+  text-align: left;
+  font-family: var(--fontFamily);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.mc-opt-4:hover,
+.mc-opt-4.is-picked {
+  border-color: var(--tone-bd);
+  background: color-mix(in srgb, var(--tone-bg) 40%, var(--slateSurfaceWhite));
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--slateTextTitle) 6%, transparent);
+}
+
+.mc-opt-4__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mc-opt-4 .mc-title {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* =========================================================
+   Option 5: Minimalist Bare Icon (Top-Aligned, No Chip)
+   ========================================================= */
+.mc-opt-5 {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  font-family: var(--fontFamily);
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.mc-opt-5:hover,
+.mc-opt-5.is-picked {
+  background: var(--slateSurfaceSubtle);
+}
+
+.mc-opt-5__icon {
+  display: inline-flex;
+  flex: none;
+  margin-top: 2px;
+  color: var(--tone-fg);
+}
+
+.mc-opt-5__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* =========================================================
+   Option 6: Split Color Rail Card
+   ========================================================= */
+.mc-opt-6 {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--slateBorderLight);
+  border-radius: 10px;
+  background: var(--slateSurfaceWhite);
+  text-align: left;
+  font-family: var(--fontFamily);
+  cursor: pointer;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.mc-opt-6:hover,
+.mc-opt-6.is-picked {
+  border-color: var(--tone-bd);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--slateTextTitle) 6%, transparent);
+}
+
+.mc-opt-6__rail {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  background: var(--tone-bg);
+  color: var(--tone-fg);
+  border-right: 1px solid color-mix(in srgb, var(--tone-bd) 35%, transparent);
+}
+
+.mc-opt-6__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+
+/* =========================================================
+   Option 7: Title-First with Trailing Icon
+   ========================================================= */
+.mc-opt-7 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  font-family: var(--fontFamily);
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.mc-opt-7:hover,
+.mc-opt-7.is-picked {
+  background: var(--slateSurfaceSubtle);
+}
+
+.mc-opt-7__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* =========================================================
+   Option 8: Compact Row + Subtext on Hover / Active
+   ========================================================= */
+.mc-opt-8 {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  font-family: var(--fontFamily);
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.mc-opt-8:hover,
+.mc-opt-8.is-picked {
+  background: var(--slateSurfaceSubtle);
+}
+
+.mc-opt-8__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mc-opt-8__row {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+.mc-opt-8__sub {
+  max-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  font: var(--fontWeightRegular) 12px/17px var(--fontFamily);
+  color: var(--slateTextSubtle);
+  transition: max-height 0.16s ease, opacity 0.16s ease, margin-top 0.16s ease;
+}
+
+.mc-opt-8:hover .mc-opt-8__sub,
+.mc-opt-8:focus-visible .mc-opt-8__sub,
+.mc-opt-8.is-picked .mc-opt-8__sub {
+  max-height: 44px;
+  margin-top: 2px;
+  opacity: 1;
+}
+
+@media (max-width: 860px) {
+  .mc-grid {
+    grid-template-columns: 1fr;
+  }
+}

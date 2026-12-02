@@ -5,10 +5,10 @@ import { Icon } from '../../../icons/Icon'
 import { Avatar } from '../../../components/Avatar'
 import { Tooltip } from '../../../components/Tooltip'
 import { ConditionCard } from '../ConditionCard'
-import { agentById, describeCondition, describeRoute, describeRule, rulesOf, fieldById, fieldTypeIcon, isEnding, stepMeta, collides, footprint, canConnect, reachable, buttonLabel, branchesOf, conditionOutName } from '../model'
+import { agentById, describeCondition, describeRoute, describeRule, rulesOf, fieldById, fieldTypeIcon, isEnding, stepMeta, collides, footprint, canConnect, reachable, buttonLabel, branchesOf, conditionOutName, panToKeepInView } from '../model'
 import type { Graph, Issue, Step } from '../model'
 
-export const NODE_W = 300 // card width, as in Figma (22:40)
+export const NODE_W = 320 // card width
 const IN_Y = 24 // where edges enter a step: the middle of its header
 const MIN_K = 0.3
 const MAX_K = 1.75
@@ -27,7 +27,7 @@ type Props = {
   onSelect: (id: string | null) => void
   onMove: (id: string, x: number, y: number) => void
   onMoveEnd?: () => void
-  onAdd: (t: AddTarget, at: { x: number; y: number }) => void
+  onAdd: (t: AddTarget, at: { x: number; y: number; left?: number }) => void
   pendingAdd?: AddTarget | null
   issues: Issue[]
   showErrors: boolean
@@ -47,9 +47,40 @@ export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onA
   const [view, setView] = useState<View>({ x: 80, y: 120, k: 1 })
   const viewRef = useRef(view)
   // Latest graph and card heights, for settling a dropped card (the drag handlers outlive a render).
-  const latest = useRef({ graph, measures })
-  latest.current = { graph, measures }
+  const latest = useRef({ graph, measures, selectedId })
+  latest.current = { graph, measures, selectedId }
   viewRef.current = view
+  const panAnim = useRef(0)
+  const stopPanAnim = useCallback(() => {
+    if (panAnim.current) { cancelAnimationFrame(panAnim.current); panAnim.current = 0 }
+  }, [])
+  const panTo = useCallback((tx: number, ty: number) => {
+    stopPanAnim()
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setView((v) => ({ ...v, x: tx, y: ty }))
+      return
+    }
+    const sx = viewRef.current.x, sy = viewRef.current.y
+    const start = performance.now()
+    const dur = 220
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / dur)
+      const ease = 1 - (1 - t) ** 3
+      setView((v) => ({ ...v, x: sx + (tx - sx) * ease, y: sy + (ty - sy) * ease }))
+      if (t < 1) panAnim.current = requestAnimationFrame(step)
+      else panAnim.current = 0
+    }
+    panAnim.current = requestAnimationFrame(step)
+  }, [stopPanAnim])
+  const keepInView = useCallback((id: string) => {
+    const el = wrap.current
+    const s = latest.current.graph.steps.find((x) => x.id === id)
+    if (!el || !s) return
+    const h = latest.current.measures[id]?.h ?? 140
+    const padR = s.outs.some((o) => !o.to) ? 92 : 48
+    const next = panToKeepInView(el.clientWidth, el.clientHeight, viewRef.current, { x1: s.x, y1: s.y, x2: s.x + NODE_W, y2: s.y + h }, { right: padR })
+    if (next) panTo(next.x, next.y)
+  }, [panTo])
   const [dragging, setDragging] = useState<'pan' | 'node' | 'link' | null>(null)
   // The line being dragged out of a port, and the step under the pointer (ok: a link there is allowed).
   const [link, setLink] = useState<{ x1: number; y1: number; x2: number; y2: number; over: string | null; ok: boolean } | null>(null)
@@ -64,13 +95,15 @@ export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onA
 
   // ----- view controls -----
   const zoomAt = useCallback((factor: number, cx: number, cy: number) => {
+    stopPanAnim()
     setView((v) => {
       const k = Math.min(MAX_K, Math.max(MIN_K, v.k * factor))
       const f = k / v.k
       return { k, x: cx - (cx - v.x) * f, y: cy - (cy - v.y) * f }
     })
-  }, [])
+  }, [stopPanAnim])
   const fit = useCallback(() => {
+    stopPanAnim()
     const el = wrap.current
     if (!el || graph.steps.length === 0) return
     let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity
@@ -81,18 +114,38 @@ export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onA
     const pad = 64
     const k = Math.min(1, Math.max(MIN_K, Math.min((el.clientWidth - pad * 2) / (x2 - x1), (el.clientHeight - pad * 2) / (y2 - y1))))
     setView({ k, x: (el.clientWidth - (x2 - x1) * k) / 2 - x1 * k, y: (el.clientHeight - (y2 - y1) * k) / 2 - y1 * k })
-  }, [graph.steps, measures])
+  }, [graph.steps, measures, stopPanAnim])
   const focus = useCallback((id: string) => {
+    stopPanAnim()
     const el = wrap.current
     const s = graph.steps.find((x) => x.id === id)
     if (!el || !s) return
     const k = Math.max(viewRef.current.k, 0.9)
     const h = measures[id]?.h ?? 120
     setView({ k, x: el.clientWidth / 2 - (s.x + NODE_W / 2) * k, y: el.clientHeight / 2 - (s.y + h / 2) * k })
-  }, [graph.steps, measures])
+  }, [graph.steps, measures, stopPanAnim])
   useEffect(() => {
     apiRef.current = { fit, focus, zoomBy: (f) => { const el = wrap.current; if (el) zoomAt(f, el.clientWidth / 2, el.clientHeight / 2) } }
   }, [apiRef, fit, focus, zoomAt])
+
+  // Keep the selected step clear of the side sheet when selected or when the stage narrows.
+  useEffect(() => {
+    if (!selectedId) return
+    const id = requestAnimationFrame(() => keepInView(selectedId))
+    return () => cancelAnimationFrame(id)
+  }, [selectedId, keepInView])
+  useEffect(() => {
+    const el = wrap.current
+    if (!el) return
+    let prevW = el.clientWidth
+    const ro = new ResizeObserver(() => {
+      const w = el.clientWidth
+      if (w < prevW && latest.current.selectedId) keepInView(latest.current.selectedId)
+      prevW = w
+    })
+    ro.observe(el)
+    return () => { ro.disconnect(); stopPanAnim() }
+  }, [keepInView, stopPanAnim])
 
   // Scroll pans, ⌘/Ctrl + scroll (and trackpad pinch) zooms towards the pointer.
   useEffect(() => {
@@ -101,17 +154,19 @@ export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onA
     const onWheel = (e: WheelEvent) => {
       if ((e.target as HTMLElement).closest('.fb-scrollable')) return
       e.preventDefault()
+      stopPanAnim()
       const r = el.getBoundingClientRect()
       if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top)
       else setView((v) => ({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY }))
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [zoomAt])
+  }, [zoomAt, stopPanAnim])
 
   // ----- pointer: pan the background, drag a step -----
   const startPan = (e: React.PointerEvent) => {
     if (e.button !== 0 && e.button !== 1) return
+    stopPanAnim()
     const sx = e.clientX, sy = e.clientY, v0 = viewRef.current
     let moved = false
     const move = (ev: PointerEvent) => {
@@ -217,7 +272,7 @@ export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onA
   const addAt = (t: AddTarget, e: React.MouseEvent) => {
     e.stopPropagation()
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    onAdd(t, { x: r.left + r.width / 2, y: r.bottom })
+    onAdd(t, { x: r.right, y: r.top + r.height / 2, left: r.left })
   }
 
   // ----- edges -----
@@ -307,7 +362,6 @@ export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onA
         <Tooltip content="Zoom out" placement="right" portal><button type="button" aria-label="Zoom out" onClick={() => apiRef.current?.zoomBy(1 / 1.2)}><span className="fb-zoom__minus" /></button></Tooltip>
         <Tooltip content="Fit the whole flow" placement="right" portal><button type="button" aria-label="Fit to screen" onClick={fit}><Icon name="expand" size={16} /></button></Tooltip>
       </div>
-      <div className="fb-hint">Drag to pan · Scroll to move · ⌘/Ctrl + scroll to zoom · Drag a step to move it · Drag a dot onto a step to connect</div>
     </div>
   )
 }

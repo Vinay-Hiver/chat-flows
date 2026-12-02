@@ -5,17 +5,17 @@ import { PanelSlot } from '../PanelSlot'
 import { Icon } from '../../../icons/Icon'
 import { Button } from '../../../components/Button'
 import { Modal, ModalText } from '../../../components/Modal'
-import { Popover } from '../../../components/Popover'
-import { ListIcon, ListItem } from '../../../components/List'
 import { Tag } from '../../../components/Tag'
 import { Tooltip } from '../../../components/Tooltip'
+import { BlockPickerPopover } from '../BlockPicker'
+import type { PickerAnchor } from '../BlockPicker'
 import { FlowCanvas } from './FlowCanvas'
 import type { AddTarget, CanvasApi, Measure, TestTrace } from './FlowCanvas'
 import { Inspector } from '../Inspector'
 import { TestWidget } from '../TestPanel'
 import { LayoutSwitch } from '../FlowBuilder'
 import type { FlowsVariant } from '../FlowsPage'
-import { COL, autoLayout, connect, copyStep, detachStep, isEnding, newStep, removalCount, removeStep, sameGraph, stepById, stepMeta, stepTitle, subtree, updateStep, validate } from '../model'
+import { COL, MIN_CARD_GAP, autoLayout, cardBox, collides, connect, copyStep, detachStep, isEnding, newStep, removalCount, removeStep, sameGraph, stepById, stepMeta, stepTitle, subtree, updateStep, validate } from '../model'
 import type { Flow, Graph, Step, StepType } from '../model'
 import '../FlowBuilder.css'
 import './free.css'
@@ -41,7 +41,7 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
   const [measures, setMeasures] = useState<Record<string, Measure>>({})
   const [selected, setSelected] = useState<string | null>(null)
   const [panel, setPanel] = useState<Panel>(null)
-  const [picker, setPicker] = useState<{ target: AddTarget; at: { x: number; y: number } } | null>(null)
+  const [picker, setPicker] = useState<{ target: AddTarget; at: PickerAnchor } | null>(null)
   const [showErrors, setShowErrors] = useState(false)
   const [banner, setBanner] = useState<Banner>(null)
   const [confirm, setConfirm] = useState<{ title: string; text: string; run: () => void } | null>(null)
@@ -50,7 +50,6 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
   const [needsLayout, setNeedsLayout] = useState(() => switched || flow.draft.steps.every((s) => s.x === 0 && s.y === 0))
   const [fitPending, setFitPending] = useState(true)
   const api = useRef<CanvasApi | null>(null)
-  const pickerAnchor = useRef<HTMLDivElement>(null)
   const past = useRef<Graph[]>([])
 
   const issues = useMemo(() => validate(graph), [graph])
@@ -98,7 +97,8 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
     if (!parent) return
     const out = parent.outs.find((o) => o.id === t.outId)!
     const oy = measures[parent.id]?.outs[out.id] ?? 60
-    const created = type === 'paste' ? (copied ? copyStep(copied, parent.x + COL, parent.y + oy - 24) : null) : newStep(type, parent.x + COL, parent.y + oy - 24)
+    const y = parent.outs.length === 1 ? parent.y : Math.round((parent.y + oy - 24) / 20) * 20
+    const created = type === 'paste' ? (copied ? copyStep(copied, parent.x + COL, y) : null) : newStep(type, parent.x + COL, y)
     if (!created) return
     const old = out.to
     commit((g) => {
@@ -108,10 +108,10 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
         steps = steps.map((s) => (moving.has(s.id) ? { ...s, x: s.x + COL } : s))
         if (created.outs[0]) created.outs[0].to = old
       } else {
-        // Nudge down until it doesn't sit on another card.
-        const hit = () => steps.some((s) => Math.abs(s.x - created.x) < 260 && created.y < s.y + (measures[s.id]?.h ?? 120) + 16 && created.y + 140 > s.y)
+        // Nudge down until it keeps at least MIN_CARD_GAP (6 dots) clear of every other card.
+        const hit = () => steps.some((s) => collides([cardBox(created, 120)], [cardBox(s, measures[s.id]?.h ?? 120)], MIN_CARD_GAP))
         let n = 0
-        while (hit() && n++ < 40) created.y += 40
+        while (hit() && n++ < 40) created.y += 20
       }
       steps = steps.map((s) => (s.id === parent.id ? { ...s, outs: s.outs.map((o) => (o.id === out.id ? { ...o, to: created.id } : o)) } : s))
       return { steps: [...steps, created] }
@@ -128,8 +128,8 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
     const s = stepById(graph, id)
     if (!s || s.type === 'start') return
     const h = measures[s.id]?.h ?? 120
-    const copy = copyStep(s, s.x, s.y + h + 40)
-    const hit = (steps: Step[]) => steps.some((o) => Math.abs(o.x - copy.x) < 300 && copy.y < o.y + (measures[o.id]?.h ?? 120) + 20 && copy.y + h + 20 > o.y)
+    const copy = copyStep(s, s.x, s.y + h + MIN_CARD_GAP)
+    const hit = (steps: Step[]) => steps.some((o) => collides([cardBox(copy, h)], [cardBox(o, measures[o.id]?.h ?? 120)], MIN_CARD_GAP))
     let n = 0
     while (hit(graph.steps) && n++ < 60) copy.y += 20
     commit((g) => ({ steps: [...g.steps, copy] }))
@@ -246,9 +246,6 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
               onTrace={setTrace} onGoTo={goTo} onClose={closeTest} onRestart={() => setTest((t) => t && { ...t, key: t.key + 1 })}
             />
           )}
-          {graph.steps.length === 1 && !picker && (
-            <div className="fb-empty">Press <b>Add next step</b> beside Start to begin. Each button and branch gets its own path.</div>
-          )}
         </div>
 
         {/* One slot for the side panel: it slides in when a panel opens; switching steps inside it doesn't replay the slide. */}
@@ -265,10 +262,7 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
         </PanelSlot>
       </div>
 
-      <div ref={pickerAnchor} className="fb-picker-anchor" style={{ left: picker?.at.x ?? 0, top: (picker?.at.y ?? 0) - 4 }} />
-      <Popover open={!!picker} onClose={() => setPicker(null)} anchorRef={pickerAnchor} gap={8}>
-        {picker && <BlockPicker insert={picker.target.insert} onPick={(t) => addStep(t, picker.target)} />}
-      </Popover>
+      <BlockPickerPopover picker={picker} copied={copied} onClose={() => setPicker(null)} onPick={(t, target) => addStep(t, target)} />
 
       {confirm && (
         <div className="fb-scrim"><Modal title={confirm.title} icon={<Icon name="delete" size={16} />} onClose={() => setConfirm(null)}
@@ -276,44 +270,6 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
           <ModalText>{confirm.text} You can undo this with ⌘Z.</ModalText>
         </Modal></div>
       )}
-    </div>
-  )
-}
-
-// ---------- the "add a step" menu ----------
-
-const groups: { label: string; types: StepType[] }[] = [
-  { label: 'Talk to the user', types: ['message', 'buttons', 'question'] },
-  { label: 'Decide', types: ['condition'] },
-  { label: 'End the branch', types: ['aiAgent', 'assign', 'end'] },
-]
-
-function BlockPicker({ insert, onPick, copied }: { insert: boolean; onPick: (t: StepType | 'paste') => void; copied?: Step | null }) {
-  // A duplicated step can go anywhere a new one can (an ending only at the end of a branch).
-  const canPaste = copied && !(insert && isEnding(copied.type))
-  return (
-    <div className="fb-picker" role="menu" aria-label="Add a step">
-      {canPaste && (
-        <div className="fb-picker__group">
-          <div className="fb-picker__label">Copied</div>
-          <div className={`fb-picker__row tone-${stepMeta[copied.type].tone}`}>
-            <ListItem compact label={`Paste ${stepMeta[copied.type].label}`} description={stepTitle(copied)} leading={<ListIcon name={stepMeta[copied.type].icon} background />} onClick={() => onPick('paste')} />
-          </div>
-        </div>
-      )}
-      {groups.map((g) => {
-        const list = g.types.filter((t) => !(insert && isEnding(t)))
-        return (
-          <div key={g.label} className="fb-picker__group">
-            <div className="fb-picker__label">{g.label}</div>
-            {list.length === 0 ? <div className="fb-picker__note">Endings go at the end of a branch, not in the middle.</div> : list.map((t) => (
-              <div key={t} className={`fb-picker__row tone-${stepMeta[t].tone}`}>
-                <ListItem compact label={stepMeta[t].label} description={stepMeta[t].description} leading={<ListIcon name={stepMeta[t].icon} background />} onClick={() => onPick(t)} />
-              </div>
-            ))}
-          </div>
-        )
-      })}
     </div>
   )
 }
