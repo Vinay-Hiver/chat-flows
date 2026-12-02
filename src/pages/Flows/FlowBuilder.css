@@ -391,7 +391,7 @@
 
 /* ---------- Condition block on the canvas (Figma 37:1253) ---------- */
 .fb-cc { display: flex; flex-direction: column; gap: var(--spacing25); }
-.fb-cc__box { display: flex; flex-direction: column; gap: var(--spacing2); padding: var(--spacing2) var(--spacing25); border: 1px solid var(--slateSurfaceSubtle100Hover); border-radius: var(--radius6); }
+.fb-cc__box { display: flex; flex-direction: column; gap: var(--spacing2); padding: var(--spacing2) var(--spacing25); border: 1px solid var(--slateSurfaceSubtle200); border-radius: var(--radius6); }
 .fb-cc__title { font: var(--text-body-sm-regular); color: var(--slateTextSubtle); }
 .fb-cc__title b { font: var(--text-body-sm-medium); color: var(--slateTextBody); }
 /* Checks: 16px in, under a light bracket that ticks into each one */
@@ -409,3 +409,12 @@
 .fb-cc__else { font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateTextBody); }
 /* A check is always as tall as the value chip (20px), with or without a value yet, so nothing shifts when one is picked */
 .fb-cc__rule, .fb-cc__tail { min-height: 20px; }
+
+/* AI agent card: "Escalates to:" then overlapping avatars (each ringed in white), +N, or the queue's name */
+.fb-escalate { display: flex; align-items: center; gap: var(--spacing15); min-height: 24px; font: var(--text-body-xs-regular); color: var(--slateTextSubtle); }
+.fb-escalate b { font: var(--text-body-sm-medium); color: var(--slateTextBody); }
+.fb-escalate__avatars { display: inline-flex; }
+.fb-escalate__avatars > * { box-shadow: 0 0 0 1.5px var(--slateSurfaceWhite); border-radius: 9999px; }
+.fb-escalate__avatars > * + * { margin-left: -6px; }
+.fb-escalate__more { font: var(--text-body-sm-medium); color: var(--slateTextTitle); }
+.fb-escalate__none { color: var(--slateTextCaption); }

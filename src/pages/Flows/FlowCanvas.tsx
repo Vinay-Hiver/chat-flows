@@ -342,7 +342,7 @@ function StepCard({ step: s, x, y, selected, errors, warning, active, visited, d
     <div ref={ref} data-step={s.id} className={cls} style={{ left: x, top: y, width: NODE_W }}>
       <div className="fb-step__head">
         <span className="fb-chip"><Icon name={meta.icon} size={14} /></span>
-        <span className="fb-step__titles"><span className="fb-step__kind">{meta.label}</span></span>
+        <span className="fb-step__titles"><span className="fb-step__kind">{meta.cardLabel ?? meta.label}</span></span>
         {badge}
       </div>
       <div className="fb-step__body">
@@ -352,17 +352,58 @@ function StepCard({ step: s, x, y, selected, errors, warning, active, visited, d
         {s.type === 'condition' && <ConditionCard step={s} />}
         {s.type === 'aiAgent' && (
           <>
-            <div className="fb-line">Answers with the flow’s answers as context</div>
-            <div className="fb-meta"><Icon name="moveright" size={14} /><span>If it hands over: <b>{describeRoute(d.mode, d.agents)}</b></span></div>
+            <div className="fb-line">Replies to the user and resolves what it can.</div>
+            <EscalatesTo mode={d.mode} ids={d.agents ?? []} />
           </>
         )}
-        {s.type === 'assign' && <RouteSummary mode={d.mode} ids={d.agents ?? []} />}
+        {s.type === 'assign' && (
+          <>
+            <div className="fb-line">Connects the user with an agent.</div>
+            <AssignTo mode={d.mode} ids={d.agents ?? []} />
+          </>
+        )}
         {s.type === 'end' && <div className="fb-line">{d.text?.trim() ? `“${d.text}”` : 'Closes the chat'}</div>}
         {s.type === 'buttons' && <div className="fb-meta"><Icon name="listview" size={14} /><span>{buttons} buttons{s.outs.some((o) => o.fallback) ? ' + Anything else' : ''}</span></div>}
       </div>
       {/* Buttons (Figma 22:40): where the reply is saved sits in its own footer, after the options */}
       {field && (s.type === 'buttons' || s.type === 'question') && (
         <div className="fb-step__saved"><span className="fb-step__saved-label">Reply saved to</span><span className="fb-field-chip" title={field.label}><Icon name={fieldTypeIcon[field.type]} size={14} /><span className="fb-field-chip__label">{field.label}</span></span></div>
+      )}
+    </div>
+  )
+}
+
+/** AI agent card: who it escalates to — the unassigned queue, or the agents as overlapping avatars (up to 3, then +N). */
+function EscalatesTo({ mode, ids }: { mode?: string; ids: string[] }) {
+  const list = ids.map(agentById).filter(Boolean)
+  const names = list.map((a) => a!.name).join(', ')
+  return (
+    <div className="fb-escalate" title={mode === 'unassigned' ? undefined : names || undefined}>
+      <span className="fb-escalate__label">Unresolved chats go to:</span>
+      {mode === 'unassigned' ? <b>Unassigned queue</b> : list.length === 0 ? <span className="fb-escalate__none">No one yet</span> : (
+        <>
+          <span className="fb-route__avatars fb-escalate__avatars">{list.slice(0, 3).map((a) => <Avatar key={a!.id} initial={a!.initial} color={a!.color} size="small" />)}</span>
+          {list.length > 3 && <span className="fb-escalate__more">+{list.length - 3}</span>}
+          {mode === 'one' && <b>{list[0]!.name}</b>}
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Assign card: "Round robin:" with overlapping avatars (up to 3, then +N), or "One agent:" with their avatar and name. */
+function AssignTo({ mode, ids }: { mode?: string; ids: string[] }) {
+  const list = ids.map(agentById).filter(Boolean)
+  const one = mode === 'one'
+  return (
+    <div className="fb-escalate" title={list.map((a) => a!.name).join(', ') || undefined}>
+      <span className="fb-escalate__label">{one ? 'One agent:' : 'Round robin:'}</span>
+      {list.length === 0 ? <span className="fb-escalate__none">No one yet</span> : (
+        <>
+          <span className="fb-route__avatars fb-escalate__avatars">{(one ? list.slice(0, 1) : list.slice(0, 3)).map((a) => <Avatar key={a!.id} initial={a!.initial} color={a!.color} size="small" />)}</span>
+          {!one && list.length > 3 && <span className="fb-escalate__more">+{list.length - 3}</span>}
+          {one && <b>{list[0]!.name}</b>}
+        </>
       )}
     </div>
   )

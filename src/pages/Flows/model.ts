@@ -146,15 +146,15 @@ export const conditionOutName = (s: Step, n: number) => (n === 0 ? 'If' : n === 
 export type Step = { id: string; type: StepType; x: number; y: number; data: StepData; outs: Out[] }
 export type Graph = { steps: Step[] }
 
-export type StepMeta = { label: string; icon: IconName; /** Pastel family for its colour chip. */ tone: string; description: string; ending?: boolean; group: 'talk' | 'logic' | 'end' }
+export type StepMeta = { label: string; /** Title on the canvas card when it differs from the short name. */ cardLabel?: string; icon: IconName; /** Pastel family for its colour chip. */ tone: string; description: string; ending?: boolean; group: 'talk' | 'logic' | 'end' }
 export const stepMeta: Record<StepType, StepMeta> = {
   start: { label: 'Start', icon: 'chatinbox', tone: 'primary', description: 'User opens chat', group: 'talk' },
   message: { label: 'Message', icon: 'chatinbox', tone: 'pastelLightBlue', description: 'Send a message, then carry on', group: 'talk' },
   buttons: { label: 'Buttons', icon: 'bullet', tone: 'pastelViolet', description: 'Offer 2 to 8 choices, each with its own branch', group: 'talk' },
   question: { label: 'Question', icon: 'help', tone: 'pastelPurple', description: 'Ask for a typed answer and save it', group: 'talk' },
   condition: { label: 'Condition', icon: 'filter', tone: 'pastelOrange', description: 'Branch on plan, MRR or another field', group: 'logic' },
-  aiAgent: { label: 'AI agent', icon: 'aiagent', tone: 'pastelYellow', description: 'Let the AI agent answer, with the answers as context', ending: true, group: 'end' },
-  assign: { label: 'Assign', icon: 'assigned', tone: 'pastelGreen', description: 'Send the chat to one agent or a round robin', ending: true, group: 'end' },
+  aiAgent: { label: 'AI agent', cardLabel: 'Assign to AI Agent', icon: 'aiagent', tone: 'pastelYellow', description: 'Let the AI agent answer, with the answers as context', ending: true, group: 'end' },
+  assign: { label: 'Assign', cardLabel: 'Assign to Agent', icon: 'assigned', tone: 'pastelGreen', description: 'Send the chat to one agent or a round robin', ending: true, group: 'end' },
   end: { label: 'End chat', icon: 'closedstatus', tone: 'pastelRed', description: 'Close the chat with an optional message', ending: true, group: 'end' },
 }
 export const isEnding = (t: StepType) => !!stepMeta[t].ending
