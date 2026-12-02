@@ -35,11 +35,18 @@ type Props = {
   onGoTo: (stepId: string) => void
   onClose: () => void
   onRestart: () => void
+  /** What the chat shows the agent: the flow's messages, the user's replies and handovers. */
+  onLog?: (m: { from: 'bot' | 'visitor' | 'event'; text: string }) => void
+  /** A run starts, with the custom field values Omni already knows about this user. */
+  onStart?: (known: Record<string, string>) => void
+  /** The flow saved an answer into a custom field. */
+  onSaved?: (fieldId: string, value: string) => void
 }
 
-const defaultVisitor: Visitor = { loggedIn: true, values: { customerType: 'Contractor', plan: 'Pro', mrr: '1200', accountNumber: '', renewalDate: '2027-02-01', reason: '', country: 'India', topic: '' } }
+/** What Omni already knows about the test user: conditions read these, and the chat's custom fields start with them. */
+export const defaultVisitor: Visitor = { loggedIn: true, values: { customerType: 'Contractor', plan: 'Pro', mrr: '1200', accountNumber: '', renewalDate: '2027-02-01', reason: '', country: 'India', topic: '' } }
 
-export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, onClose, onRestart }: Props) {
+export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, onClose, onRestart, onLog, onStart, onSaved }: Props) {
   const [visitor, setVisitor] = useState<Visitor>(defaultVisitor)
   const [showVisitor, setShowVisitor] = useState(false)
   const [items, setItems] = useState<Item[]>([])
@@ -53,7 +60,15 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
   const rr = useRef<Record<string, number>>({})
   const scroller = useRef<HTMLDivElement>(null)
 
-  const push = (...it: Item[]) => setItems((l) => [...l, ...it])
+  const push = (...it: Item[]) => {
+    for (const x of it) {
+      if (x.kind === 'bot') onLog?.({ from: 'bot', text: x.text })
+      else if (x.kind === 'visitor') onLog?.({ from: 'visitor', text: x.text })
+      else if (x.kind === 'choices') onLog?.({ from: 'bot', text: x.options.map((o) => o.label.trim() || 'Button').join(' · ') })
+      else if (x.kind === 'system' && x.visitor) onLog?.({ from: 'event', text: x.visitor })
+    }
+    setItems((l) => [...l, ...it])
+  }
   const publish = (active?: string, stuckOut?: string) => onTrace({ active, visited: new Set(run.current.visited), taken: new Set(run.current.taken), stuckOut })
 
   const later = (fn: () => void, ms = 550) => {
@@ -154,6 +169,7 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
     r.values = visitor.loggedIn ? { ...visitor.values } : {}
     r.known = new Set(visitor.loggedIn ? Object.keys(visitor.values).filter((k) => visitor.values[k]?.trim()) : [])
     setItems([]); setWaiting(null); setTyping(false); setDraft('')
+    onStart?.(Object.fromEntries([...r.known].map((k) => [k, r.values[k]])))
     const start = startAt ?? graphRef.current.steps.find((s) => s.type === 'start')?.id
     if (start) later(() => visit(start), 250)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -168,7 +184,7 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
     r.answers.push({ q: s.data.text?.trim() || label, a: value })
     r.path.push(value)
     const f = fieldById(s.data.saveTo)
-    if (f) { r.values[f.id] = value; r.known.add(f.id) }
+    if (f) { r.values[f.id] = value; r.known.add(f.id); onSaved?.(f.id, value) }
   }
 
   const YES: Out = { id: '__yes', label: 'Yes', to: null }

@@ -9,7 +9,8 @@ import { useEffect, useState } from 'react'
 /** The signed-in agent across the prototype. */
 export const ME = { value: 'john-cole', name: 'John Cole' }
 
-export type LiveMessage = { from: 'visitor' | 'ai' | 'agent' | 'event'; text: string; at: number }
+/** `bot` is a chat flow's message. */
+export type LiveMessage = { from: 'visitor' | 'ai' | 'bot' | 'agent' | 'event'; text: string; at: number }
 
 export type LiveChat = {
   id: string

@@ -3,13 +3,14 @@ import { DayPicker } from 'react-day-picker'
 import 'react-day-picker/style.css'
 import { Input } from '../../components/Input'
 import { Popover } from '../../components/Popover'
+import { Dropdown } from '../../components/Dropdown'
 import { Icon } from '../../icons/Icon'
 import { customFieldKinds } from './data'
 
 /** A custom field on a conversation. `value` is empty when nothing is set. A date is kept as `YYYY-MM-DD`. */
-export type CustomFieldValue = { id: string; label: string; kind: 'text' | 'number' | 'date'; value?: string }
+export type CustomFieldValue = { id: string; label: string; kind: 'text' | 'number' | 'date' | 'dropdown'; value?: string; /** Dropdown only: the values to pick from. */ options?: string[] }
 
-const icons = { text: customFieldKinds.text.icon, number: customFieldKinds.number.icon, date: customFieldKinds.date.icon } as const
+const icons = { text: customFieldKinds.text.icon, number: customFieldKinds.number.icon, date: customFieldKinds.date.icon, dropdown: customFieldKinds.dropdown.icon } as const
 
 const toDate = (value?: string) => { if (!value) return undefined; const [y, m, d] = value.split('-').map(Number); return new Date(y, m - 1, d) }
 const toValue = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -77,6 +78,26 @@ function EditableDate({ field, empty, onChange }: { field: CustomFieldValue; emp
   )
 }
 
+/** A dropdown custom field's value. Pressing it opens the field's values under it (with "None" to clear it). */
+function EditableSelect({ field, empty, onChange }: { field: CustomFieldValue; empty: string; onChange: (value: string | undefined) => void }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLButtonElement>(null)
+  return (
+    <>
+      <button ref={ref} type="button" className="hot-rp-field__value hot-rp-cf-value" aria-haspopup="listbox" aria-expanded={open} aria-label={`Edit ${field.label}`} onClick={() => setOpen((o) => !o)}>
+        {field.value ? <span className="hot-rp-cf-value__text">{field.value}</span> : <span className="hot-rp-cf-value__empty">{empty}</span>}
+      </button>
+      <Popover open={open} onClose={() => setOpen(false)} anchorRef={ref} placement="bottom-end">
+        <Dropdown
+          value={field.value ?? '__none'}
+          options={[{ value: '__none', label: 'None' }, ...(field.options ?? []).map((o) => ({ value: o, label: o }))]}
+          onChange={(v) => { const next = String(v); onChange(next === '__none' ? undefined : next); setOpen(false) }}
+        />
+      </Popover>
+    </>
+  )
+}
+
 /**
  * One editable custom field row: the kind's icon, the name, and the value (text and number open a text box, a date opens a calendar).
  * Pass `empty` for the words shown when there is no value.
@@ -86,7 +107,9 @@ export function CustomField({ field, empty = 'Empty', onChange }: { field: Custo
   return (
     <div className="hot-rp-field">
       <div className="hot-rp-field__label"><Icon name={icons[field.kind]} size={14} /><span className="hot-rp-cf-label">{field.label}</span></div>
-      {field.kind === 'date' ? <EditableDate field={field} empty={empty} onChange={change} /> : <EditableText field={field} empty={empty} onChange={change} />}
+      {field.kind === 'date' ? <EditableDate field={field} empty={empty} onChange={change} />
+        : field.kind === 'dropdown' ? <EditableSelect field={field} empty={empty} onChange={change} />
+        : <EditableText field={field} empty={empty} onChange={change} />}
     </div>
   )
 }

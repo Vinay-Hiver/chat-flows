@@ -378,8 +378,8 @@
 .fb-cond__box-head { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing15); min-height: 24px; }
 .fb-cond__box-label { font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateTextSubtle); }
 .fb-cond__box .fb-select { align-self: stretch; }
-.fb-cond__join-tabs { align-self: center; }
-.fb-cond__join-tabs .hot-tab { width: 72px; }
+.fb-cond__join-tabs.hot-tabs--filled { align-self: center; height: 28px; padding: var(--spacing05); border-radius: var(--radius8); }
+.fb-cond__join-tabs.hot-tabs--filled .hot-tab { width: 48px; height: 24px; border-radius: var(--radius6); font: var(--fontWeightMedium) 12px/18px var(--fontFamily); }
 /* Condition card: an "Else if" marker between branches */
 .fb-rules__branch { align-self: flex-start; margin-top: 4px; font: var(--fontWeightMedium) 12px/18px var(--fontFamily); color: var(--slateTextSubtle); }
 /* Operator and value side by side (2 : 3); the operator takes the full row when there's no value (e.g. "Is known") */
@@ -425,3 +425,4 @@
 .fb-cc__inline { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--spacing15); min-height: 20px; }
 .fb-cc__inline > b { font: var(--text-body-sm-medium); color: var(--slateTextBody); }
 .fb-cc__inline .fb-cc__rule::before, .fb-cc__inline .fb-cc__rule::after { content: none; }
+.fl-actions { display: flex; align-items: center; gap: var(--spacing2); }

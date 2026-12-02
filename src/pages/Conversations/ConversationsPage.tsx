@@ -13,6 +13,7 @@ import { CHAT_INBOX, chatConversations } from './data'
 import type { ChatConversation, ChatMessage } from './data'
 import { ME, updateLiveChat, useLiveChats } from './liveChats'
 import type { LiveChat } from './liveChats'
+import { setChatField, useChatFields } from './chatFields'
 import { npsContactSection } from '../Nps/NpsContactSection'
 import type { Navigate } from '../Nps/nav'
 import './ConversationsPage.css'
@@ -22,13 +23,13 @@ const inboxViewId = (view: string) => `${CHAT_INBOX.id}-${view}`
 const time = (t: number) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
 /** A chat from /chat-interaction, in the shape the list and thread use. */
-const fromLive = (c: LiveChat): ChatConversation => ({
+export const fromLive = (c: LiveChat): ChatConversation => ({
   id: c.id, view: c.view, title: c.name, avatarColor: 'violet', live: true, assignee: c.assignee, closed: !!c.closed,
   date: new Date(c.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
   preview: [...c.messages].reverse().find((m) => m.from !== 'event')?.text ?? '',
   messages: c.messages.map((m): ChatMessage => m.from === 'event' ? { kind: 'event', text: m.text, time: time(m.at) }
     : m.from === 'visitor' ? { kind: 'incoming', text: m.text, time: time(m.at) }
-    : { kind: 'agent-text', text: m.text, time: time(m.at), sender: m.from === 'ai' ? 'AI Agent' : ME.name })
+    : { kind: 'agent-text', text: m.text, time: time(m.at), sender: m.from === 'ai' ? 'AI Agent' : m.from === 'bot' ? 'Chat flow' : ME.name })
     // Closed from here: one line for the agent; the visitor's own "Conversation Closed" is already in the thread.
     .concat(c.closed?.by === 'agent' ? [{ kind: 'event' as const, text: 'Conversation closed by you', time: time(c.closed.at) }] : []),
 })
@@ -81,6 +82,7 @@ export function ConversationsPage({ onNavigate, initialConversationId }: Convers
   const [selected, setSelected] = useState<string | undefined>(initial?.id ?? list[0]?.id)
   const conversation = list.find((c) => c.id === selected) ?? list[0]
   const current = viewLabel(sections, viewId)
+  const fields = useChatFields(conversation?.id)
 
   const changeView = (id: string) => {
     setViewId(id)
@@ -112,6 +114,7 @@ export function ConversationsPage({ onNavigate, initialConversationId }: Convers
         <ChannelRightPanel channel="chat" inboxName={CHAT_INBOX.name} unassigned={conversation.view !== 'mine'} conversationId={conversation.id}
           assignee={conversation.live ? conversation.assignee : undefined} onAssigneeChange={conversation.live ? assignLive : undefined}
           status={conversation.live ? (conversation.closed ? 'closed' : 'open') : conversation.closed ? 'closed' : undefined} onStatusChange={conversation.live ? setLiveStatus : undefined}
+          customFields={{ fields, onChange: (id, v) => setChatField(conversation.id, id, v) }}
           leadSections={npsContactSection(conversation.contactId, openConversation, (accountId) => onNavigate?.('customers', { accountId }))}
         />
       ) : undefined}

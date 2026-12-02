@@ -223,8 +223,8 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
               {errors.length} to fix
             </button>
           )}
-          <Tooltip content="Tidy up the layout" placement="bottom" portal><Button variant="ghost" size="sm" iconOnly aria-label="Tidy up layout" onClick={tidy}><Icon name="alignment2" size={16} /></Button></Tooltip>
-          <Button variant="secondary" size="sm" iconLeft={<Icon name="view" size={16} />} onClick={() => (test ? closeTest() : startTest(null))}>{test ? 'Stop test' : 'Test flow'}</Button>
+          <Tooltip content="Tidy up the layout" placement="bottom" portal><Button variant="ghost" size="sm" iconOnly aria-label="Tidy up layout" onClick={tidy}><Icon name="broom" size={16} /></Button></Tooltip>
+          <Button variant="secondary" size="sm" iconLeft={<Icon name={test ? "close" : "play"} size={16} />} onClick={() => (test ? closeTest() : startTest(null))}>{test ? 'Stop test' : 'Test flow'}</Button>
           <Button variant="primary" size="sm" onClick={save} disabled={!dirty && !!flow.saved}>Save flow</Button>
         </div>
       </header>

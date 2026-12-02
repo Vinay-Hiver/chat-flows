@@ -69,10 +69,13 @@
 .hot-ci-msg--out { align-self: flex-end; align-items: flex-end; }
 .hot-ci-bubble { display: flex; flex-direction: column; gap: 10px; padding: 8px 12px; border-radius: 14px; background: var(--widget-agent-bubble); font: var(--fontWeightRegular) 14px/20px var(--fontFamily); white-space: pre-line; }
 .hot-ci-msg--out .hot-ci-bubble { background: var(--widget-color); color: var(--slateSurfaceWhite); }
-.hot-ci-choices { display: flex; gap: 6px; }
-.hot-ci-choices button { width: 60px; height: 32px; border: 1px solid var(--slateBorderDefault); border-radius: 6px; background: var(--slateSurfaceWhite); font: var(--fontWeightMedium) 13px/19px var(--fontFamily); color: var(--slateTextTitle); cursor: pointer; }
+.hot-ci-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Buttons size to their label (a flow's buttons can be long) and wrap onto more lines instead of overflowing the bubble */
+.hot-ci-choices button { flex: none; min-width: 60px; max-width: 100%; min-height: 32px; padding: 6px 12px; white-space: normal; text-align: center; overflow-wrap: anywhere; border: 1px solid var(--slateBorderDefault); border-radius: 6px; background: var(--slateSurfaceWhite); font: var(--fontWeightMedium) 13px/19px var(--fontFamily); color: var(--slateTextTitle); cursor: pointer; }
 .hot-ci-choices button:hover:not(:disabled) { background: var(--slateSurfaceSubtle); }
 .hot-ci-choices button:disabled { cursor: default; }
+.hot-ci-choices button.is-picked { border-color: var(--widget-color); background: var(--widget-color); color: var(--slateSurfaceWhite); }
+.hot-ci-choices button:disabled:not(.is-picked) { opacity: 0.5; }
 .hot-ci-meta { display: inline-flex; gap: 4px; align-items: center; margin-bottom: 8px; padding: 0 4px; font: var(--fontWeightRegular) 12px/18px var(--fontFamily); color: var(--slateTextSubtle); }
 .hot-ci-meta i { width: 1px; height: 10px; background: var(--slateBorderDefault); }
 @keyframes hot-ci-in { from { opacity: 0; transform: translateY(6px); } }

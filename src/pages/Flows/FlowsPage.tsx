@@ -12,7 +12,8 @@ import { ListRadio } from '../../components/List'
 import { PageBar } from '../SharedInboxes/SharedInboxesPage'
 import { FlowBuilder } from './FlowBuilder'
 import { FlowBuilder as FreeFlowBuilder } from './free/FlowBuilder'
-import { sameGraph, seedFlows, templateGraph, templates, uid, validate } from './model'
+import { saveFlowTest } from './flowTest'
+import { customFields, sameGraph, seedFlows, templateGraph, templates, uid, validate } from './model'
 import type { Flow, TemplateId } from './model'
 import './FlowBuilder.css'
 
@@ -32,6 +33,14 @@ export function FlowsPage({ variant = 'tree' }: { variant?: FlowsVariant }) {
   const [switched, setSwitched] = useState(false)
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<Flow | null>(null)
+  // Test flow: the chat widget opens in a new tab running the flow that's on (its saved version, as customers get it).
+  // The chat syncs with Conversations here.
+  const liveFlow = flows.find((f) => f.live)
+  const testFlow = () => {
+    if (!liveFlow) return
+    saveFlowTest({ name: liveFlow.name, graph: liveFlow.saved ?? liveFlow.draft, fields: customFields })
+    window.open('/chat-interaction?flow=1', '_blank')
+  }
 
   const patch = (id: string, p: Partial<Flow>) => setFlows((list) => list.map((f) => (f.id === id ? { ...f, ...p } : f)))
   const turnOn = (id: string, on: boolean) => setFlows((list) => list.map((f) => (f.id === id ? { ...f, live: on } : on ? { ...f, live: false } : f)))
@@ -52,7 +61,14 @@ export function FlowsPage({ variant = 'tree' }: { variant?: FlowsVariant }) {
 
   return (
     <div className="hot-shared-inboxes__page">
-      <PageBar title="Flows" action={<Button variant="primary" size="sm" iconLeft={<Icon name="add" size={16} />} onClick={() => setCreating(true)}>Create flow</Button>} />
+      <PageBar title="Flows" action={(
+        <span className="fl-actions">
+          {liveFlow
+            ? <Button variant="secondary" size="sm" iconLeft={<Icon name="play" size={16} />} onClick={testFlow}>Test flow</Button>
+            : <Tooltip content="Turn a flow on to test it" portal><span><Button variant="secondary" size="sm" iconLeft={<Icon name="play" size={16} />} disabled>Test flow</Button></span></Tooltip>}
+          <Button variant="primary" size="sm" iconLeft={<Icon name="add" size={16} />} onClick={() => setCreating(true)}>Create flow</Button>
+        </span>
+      )} />
       <div className="fl-body fb-scrollable" style={{ overflowY: 'auto' }}>
         <div className="fl-note"><Icon name="info" size={14} />A flow runs after the pre-chat form and before the AI agent or a person. One flow can be on for the Chat-Support widget at a time.</div>
         <Table

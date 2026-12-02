@@ -205,7 +205,7 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
               {shownErrors ? `${shownErrors} to fix` : 'Ready to save'}
             </button>
           )}
-          <Button variant="secondary" size="sm" iconLeft={<Icon name="view" size={16} />} onClick={() => (test ? closeTest() : startTest(null))}>{test ? 'Stop test' : 'Test flow'}</Button>
+          <Button variant="secondary" size="sm" iconLeft={<Icon name={test ? "close" : "play"} size={16} />} onClick={() => (test ? closeTest() : startTest(null))}>{test ? 'Stop test' : 'Test flow'}</Button>
           <Button variant="primary" size="sm" onClick={save} disabled={!dirty && !!flow.saved}>Save flow</Button>
         </div>
       </header>

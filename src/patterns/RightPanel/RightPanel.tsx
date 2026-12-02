@@ -32,6 +32,8 @@ export type RightPanelProps = {
   customizeWidgets?: boolean
   /** The ids of the sections that are shown, when you control it yourself. Leave out to show all of them at first. */
   visibleIds?: string[]
+  /** Sections that start unticked in "Customize widgets" (hidden until the person ticks them). Leave out to show all. */
+  hiddenByDefault?: string[]
   /** Called with the ids of the shown sections when the person ticks or unticks one. */
   onVisibleChange?: (ids: string[]) => void
   /** Accessible name for the panel. */
@@ -64,7 +66,7 @@ function SortableSection({ id, children }: { id: string; children: ReactNode }) 
  * The panel on the right of a page. Always 320px wide. Every channel uses the same anatomy: a top section, then sub-sections
  * that open and close and that can be dragged by their handle to a new order (up and down only).
  */
-export function RightPanel({ tabs, activeTab, onTabChange, children, onReorder, customizeWidgets, visibleIds, onVisibleChange, className, ...rest }: RightPanelProps) {
+export function RightPanel({ tabs, activeTab, onTabChange, children, onReorder, customizeWidgets, visibleIds, hiddenByDefault, onVisibleChange, className, ...rest }: RightPanelProps) {
   const [innerTab, setInnerTab] = useState(tabs?.[0]?.id)
   const selectedTab = activeTab ?? innerTab
   const nodes = Children.toArray(children)
@@ -79,9 +81,9 @@ export function RightPanel({ tabs, activeTab, onTabChange, children, onReorder, 
   const current = [...order.filter((id) => ids.includes(id)), ...ids.filter((id) => !order.includes(id))]
   const byId = new Map(sections.map((n) => [String(n.props.id), n]))
 
-  // Which sections are shown. All of them at first; "Customize widgets" changes this.
+  // Which sections are shown. All of them at first (except `hiddenByDefault`); "Customize widgets" changes this.
   const [shown, setShown] = useState<string[] | undefined>(undefined)
-  const shownIds = visibleIds ?? shown ?? ids
+  const shownIds = visibleIds ?? shown ?? ids.filter((id) => !hiddenByDefault?.includes(id))
   const visible = current.filter((id) => shownIds.includes(id))
   const setVisible = (next: string[]) => {
     // Keep the sections in the order they are in now.

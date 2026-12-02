@@ -1,7 +1,6 @@
 // Creating a custom field, in two places that share these parts:
 // - full screen (Chat-Support › Custom fields): pick a type in a 2×2 grid, then the form with a live preview beside it;
-// - side sheet (flow builder, "Create a new field" when saving an answer): pick a type from a list, then the form with
-//   availability settings (and an AI prompt for text fields).
+// - side sheet (flow builder, "Create a new field" when saving an answer): pick a type from a list, then the same form.
 // Either way the field lands in the same list, so it shows in the Custom fields table and in the builder's pickers.
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -11,7 +10,6 @@ import type { IconName } from '../../icons/iconData'
 import { Button } from '../../components/Button'
 import { Input } from '../../components/Input'
 import { Checkbox } from '../../components/Checkbox'
-import { Switch } from '../../components/Switch'
 import { addCustomField } from './model'
 import { SortableList, SortableRow } from './Sortable'
 import type { CustomField, FieldType } from './model'
@@ -133,32 +131,6 @@ export function FieldPreview({ type }: { type: FieldType }) {
   )
 }
 
-/** Availability settings and the AI prompt, shown only in the side sheet. */
-export function FieldAvailability({ type, d, setD }: { type: FieldType; d: Draft; setD: (fn: (d: Draft) => Draft) => void }) {
-  const set = (k: keyof Draft['availability'], on: boolean) => setD((x) => ({ ...x, availability: { ...x.availability, [k]: on } }))
-  const rows: [keyof Draft['availability'], string, string][] = [
-    ['ticketsOnly', 'Use only in Tickets', 'Hide this field from conversations.'],
-    ['ticketForms', 'Show in Tickets Forms', 'Available to your team when creating a Ticket.'],
-    ['webForms', 'Show in Web Forms', 'Available to add when creating customer-facing forms.'],
-  ]
-  return (
-    <>
-      <section className="cf-avail">
-        <h4>Availability settings</h4>
-        {rows.map(([k, title, desc]) => (
-          <label key={k} className="cf-avail__row">
-            <span><b>{title}</b><span>{desc}</span></span>
-            <Switch checked={d.availability[k]} onChange={(e) => set(k, e.target.checked)} aria-label={title} />
-          </label>
-        ))}
-      </section>
-      {type === 'text' && (
-        <Input label="AI Prompt" fullWidth placeholder="Enter a prompt to guide AI-generated responses for this field" value={d.aiPrompt} onChange={(e) => setD((x) => ({ ...x, aiPrompt: e.target.value }))} />
-      )}
-    </>
-  )
-}
-
 /** Side sheet over the flow builder: pick a type, fill in the field, Save. Only offers the types the step can save into. */
 const FADE_MS = 180 // crossfade length: the old screen fades out while the new one fades in
 
@@ -225,8 +197,6 @@ function SheetForm({ type, onBack, onClose, onCreated, prefill, sourceStep }: { 
       </header>
       <div className="cf-sheet__body">
         <FieldFields type={type} d={d} setD={setD} infoLabel="Show description in an info icon to your team" />
-        <hr className="cf-divider" />
-        <FieldAvailability type={type} d={d} setD={setD} />
       </div>
       <footer className="cf-sheet__foot">
         <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>

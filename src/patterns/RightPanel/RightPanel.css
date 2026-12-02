@@ -232,3 +232,12 @@
 }
 .hot-rp-cf-calendar .rdp-month_caption { font: var(--text-body-md-medium); color: var(--slateTextTitle); }
 
+
+/* "View All" under a section's first few rows, and the full-panel view it opens (back arrow, title, every row) */
+.hot-rp-view-all { display: block; margin-top: var(--spacing2); padding: var(--spacing15) 0; border: 0; background: transparent; text-align: left; font: var(--text-body-md-medium); color: var(--slateTextBody); cursor: pointer; }
+.hot-rp-view-all:hover { color: var(--slateTextTitle); text-decoration: underline; }
+.hot-rp-view-all:focus-visible { outline: 2px solid var(--primaryBorderDefault); outline-offset: 2px; border-radius: var(--radius4); }
+.hot-rp-linked-view__header { display: flex; flex: none; align-items: center; gap: var(--spacing2); height: 52px; padding: 0 var(--spacing4) 0 var(--spacing3); border-bottom: 1px solid var(--slateBorderMild); }
+.hot-rp-linked-view__title { margin: 0; font: var(--text-body-lg-medium); color: var(--slateTextTitle); }
+.hot-rp-linked-view__body { display: flex; flex: 1; flex-direction: column; gap: var(--spacing2); min-height: 0; padding: var(--spacing4); overflow-y: auto; }
+.hot-rp-cf-all { gap: 0; padding: var(--spacing3) var(--spacing5); }

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { CSSProperties, ReactElement } from 'react'
 import { Avatar } from '../../components/Avatar'
 import { Button } from '../../components/Button'
@@ -7,6 +8,8 @@ import { Icon } from '../../icons/Icon'
 import type { IconName } from '../../icons/iconData'
 import { RightPanel, RightPanelSection, RightPanelTop } from './RightPanel'
 import { ActivityNotes } from './ActivityNotes'
+import { CustomField } from './CustomFields'
+import type { CustomFieldValue } from './CustomFields'
 import { AssigneeField, StatusField } from './FieldSelects'
 import { customFieldKinds, getChannel, samples } from './data'
 import type { ChannelId, ChannelSample, FieldDef, FieldKind, ResolvedSection } from './data'
@@ -179,6 +182,9 @@ function linkedConversationsSection(linked: LinkedConversation[], onLinkClick?: 
   )
 }
 
+/** Chat sections that start unticked in "Customize widgets". */
+const CHAT_HIDDEN_BY_DEFAULT = ['contact', 'account', 'linked']
+
 /** Sections this prototype leaves out of every channel's panel. */
 const HIDDEN_SECTIONS = ['conversation', 'customFields']
 
@@ -190,8 +196,10 @@ const HIDDEN_SECTIONS = ['conversation', 'customFields']
 const TICKET_SECTIONS = ['activity', 'customFields']
 
 /** The storybook right panel for one channel: its tab, top section, sub-sections in order and "Customize widgets". */
-export function ChannelRightPanel({ channel, inboxName, unassigned, conversationId, ticketId, assignee, onAssigneeChange, status, onStatusChange, onLinkClick, linkedConversations = [], onViewAll, onUnlink, onOpenConversation, leadSections = [] }: {
+export function ChannelRightPanel({ channel, inboxName, unassigned, conversationId, ticketId, assignee, onAssigneeChange, status, onStatusChange, onLinkClick, linkedConversations = [], onViewAll, onUnlink, onOpenConversation, leadSections = [], customFields }: {
   channel: ChannelId
+  /** The conversation's custom fields and their values. Given, the panel shows a Custom fields section (open) after the lead sections, as on Email. */
+  customFields?: { fields: CustomFieldValue[]; onChange: (id: string, value: string | undefined) => void }
   /** RightPanelSection elements shown first, before the channel's own sections (for example NPS). */
   leadSections?: ReactElement[]
   /** Email only: the conversation is a ticket with this ID, so the panel uses the ticket layout. */
@@ -220,6 +228,11 @@ export function ChannelRightPanel({ channel, inboxName, unassigned, conversation
 }) {
   const def = getChannel(channel)
   const sample = samples[channel]
+  // "View All" swaps the panel for every custom field; it goes back to the panel when another conversation opens.
+  const [allFields, setAllFields] = useState<string | undefined>()
+  if (customFields && allFields === (conversationId ?? '')) {
+    return <CustomFieldsView fields={customFields.fields} onChange={customFields.onChange} onBack={() => setAllFields(undefined)} />
+  }
   const isTicket = channel === 'email' && !!ticketId
   // Linked conversations sits after the field sections, before lists, notes and activity (the omni-boilerplate order).
   // A ticket shows Linked conversations first, then Activity & Notes, then Custom fields.
@@ -231,7 +244,11 @@ export function ChannelRightPanel({ channel, inboxName, unassigned, conversation
   sections.splice(at === -1 ? shown.length : at, 0, 'linked')
   const topFields = def.top.fields.filter((f) => f.id !== 'ticketId' || isTicket)
   return (
-    <RightPanel key={isTicket ? 'ticket' : channel} aria-label="Details" tabs={def.tabs} customizeWidgets={def.footer.some((f) => f.id === 'customizeWidgets')}>
+    <RightPanel
+      key={isTicket ? 'ticket' : channel} aria-label="Details" tabs={def.tabs} customizeWidgets={def.footer.some((f) => f.id === 'customizeWidgets')}
+      // Chat starts with Custom fields, Chat details and Previous conversations; the rest can be ticked in "Customize widgets".
+      hiddenByDefault={channel === 'chat' && customFields ? CHAT_HIDDEN_BY_DEFAULT : undefined}
+    >
       <RightPanelTop title={inboxName ?? sample.inboxName}>
         {topFields.map((f) => {
           if (f.kind === 'assignee') return <AssigneeField key={`${f.id}-${conversationId}-${unassigned}`} value={assignee} onChange={onAssigneeChange} defaultValue={unassigned ? 'none' : undefined} />
@@ -250,6 +267,14 @@ export function ChannelRightPanel({ channel, inboxName, unassigned, conversation
         })}
       </RightPanelTop>
       {leadSections}
+      {customFields && (
+        <RightPanelSection key="customFields" id="customFields" title="Custom fields" icon="text" defaultExpanded>
+          {customFields.fields.slice(0, CUSTOM_FIELDS_PREVIEW).map((f) => <CustomField key={f.id} field={f} onChange={(v) => customFields.onChange(f.id, v)} />)}
+          {customFields.fields.length > CUSTOM_FIELDS_PREVIEW && (
+            <button type="button" className="hot-rp-view-all" onClick={() => setAllFields(conversationId ?? '')}>View All</button>
+          )}
+        </RightPanelSection>
+      )}
       {sections.map((s) => s === 'linked' ? linkedConversationsSection(linkedConversations, onLinkClick, onViewAll, onUnlink, onOpenConversation) : (
         // Every section starts closed; only Linked conversations starts open.
         <RightPanelSection key={s.id} id={s.id} title={s.title} icon={s.icon} defaultExpanded={false}>
@@ -257,6 +282,24 @@ export function ChannelRightPanel({ channel, inboxName, unassigned, conversation
         </RightPanelSection>
       ))}
     </RightPanel>
+  )
+}
+
+/** How many custom fields the section shows before "View All". */
+const CUSTOM_FIELDS_PREVIEW = 4
+
+/** Replaces the right panel after the Custom fields section's "View All": a back arrow, then every custom field. */
+function CustomFieldsView({ fields, onChange, onBack }: { fields: CustomFieldValue[]; onChange: (id: string, value: string | undefined) => void; onBack: () => void }) {
+  return (
+    <aside className="hot-right-panel" aria-label="Custom fields">
+      <div className="hot-rp-linked-view__header">
+        <Button iconOnly variant="ghost" size="sm" aria-label="Back" onClick={onBack}><Icon name="arrowback" size={16} /></Button>
+        <h2 className="hot-rp-linked-view__title">Custom fields</h2>
+      </div>
+      <div className="hot-rp-linked-view__body hot-rp-cf-all">
+        {fields.map((f) => <CustomField key={f.id} field={f} onChange={(v) => onChange(f.id, v)} />)}
+      </div>
+    </aside>
   )
 }
 

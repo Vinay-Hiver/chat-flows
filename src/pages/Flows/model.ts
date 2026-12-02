@@ -58,6 +58,11 @@ export function syncFieldOptions(id: string, options: string[]) {
   f.options = next
   fieldsChanged()
 }
+/** Swaps in another tab's list of fields (the chat widget opened from Flows › Test flow). */
+export function replaceCustomFields(list: CustomField[]) {
+  customFields.splice(0, customFields.length, ...list)
+  fieldsChanged()
+}
 export function setFieldEnabled(id: string, on: boolean) {
   const f = customFields.find((x) => x.id === id)
   if (f) { f.enabled = on; fieldsChanged() }

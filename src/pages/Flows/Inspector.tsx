@@ -224,6 +224,10 @@ function ConditionEditor({ step, onChange }: { step: Step; onChange: Props['onCh
     ...s, outs: s.outs.filter((_, i) => i !== k + 1),
     data: { ...s.data, elseIfs: (s.data.elseIfs ?? []).filter((_, i) => i !== k) },
   }))
+  // Dropdown values already picked by another check on the same field and comparison, so each shows up only once.
+  const usedValues = (r: Rule) => new Set(branches.flatMap((b) => b.rules)
+    .filter((x) => x !== r && x.field && x.field === r.field && (x.op ?? 'is') === (r.op ?? 'is') && x.value)
+    .map((x) => x.value!))
   const branchEditor = (b: Branch, bi: number) => (
     <>
       {b.rules.map((r, n) => (
@@ -238,7 +242,7 @@ function ConditionEditor({ step, onChange }: { step: Step; onChange: Props['onCh
               onChange={(m) => setBranches(branches.map((x, i) => (i === bi ? { ...x, match: m as 'all' | 'any' } : x)))}
             />
           )}
-          <RuleBox rule={r} canRemove={b.rules.length > 1}
+          <RuleBox rule={r} canRemove={b.rules.length > 1} used={usedValues(r)}
             onChange={(p) => setRules(bi, b.rules.map((x, i) => (i === n ? { ...x, ...p } : x)))}
             onRemove={() => setRules(bi, b.rules.filter((_, i) => i !== n))} />
         </Fragment>
@@ -277,7 +281,7 @@ function ConditionEditor({ step, onChange }: { step: Step; onChange: Props['onCh
 }
 
 /** One check, in a grey box: the field, how it's compared, and the value. */
-function RuleBox({ rule: r, canRemove, onChange, onRemove }: { rule: Rule; canRemove: boolean; onChange: (p: Partial<Rule>) => void; onRemove: () => void }) {
+function RuleBox({ rule: r, canRemove, used, onChange, onRemove }: { rule: Rule; canRemove: boolean; used?: Set<string>; onChange: (p: Partial<Rule>) => void; onRemove: () => void }) {
   const f = fieldById(r.field)
   return (
     <div className="fb-cond__box">
@@ -297,7 +301,7 @@ function RuleBox({ rule: r, canRemove, onChange, onRemove }: { rule: Rule; canRe
           <SelectField value={r.op} options={operatorsFor[f.type].map((o) => ({ value: o, label: operatorLabel[o][0].toUpperCase() + operatorLabel[o].slice(1) }))} onChange={(op) => onChange({ op: op as Operator })} />
           {needsValue(r.op) && (
             f.type === 'dropdown' ? (
-              <SelectField placeholder="Pick a value" value={r.value} options={f.options!.map((o) => ({ value: o, label: o }))} onChange={(value) => onChange({ value })} />
+              <SelectField placeholder="Pick a value" value={r.value} options={f.options!.filter((o) => o === r.value || !used?.has(o)).map((o) => ({ value: o, label: o }))} onChange={(value) => onChange({ value })} />
             ) : (
               <Input
                 size="md" fullWidth type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'} aria-label="Value"
