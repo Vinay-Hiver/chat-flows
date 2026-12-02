@@ -4,7 +4,7 @@ import type { RefObject } from 'react'
 import { Icon } from '../../../icons/Icon'
 import { Avatar } from '../../../components/Avatar'
 import { Tooltip } from '../../../components/Tooltip'
-import { agentById, describeCondition, describeRoute, describeRule, rulesOf, fieldById, fieldTypeIcon, isEnding, stepMeta, collides, footprint, canConnect, reachable } from '../model'
+import { agentById, describeCondition, describeRoute, describeRule, rulesOf, fieldById, fieldTypeIcon, isEnding, stepMeta, collides, footprint, canConnect, reachable, buttonLabel, branchesOf, conditionOutName } from '../model'
 import type { Graph, Issue, Step } from '../model'
 
 export const NODE_W = 300 // card width, as in Figma (22:40)
@@ -354,7 +354,7 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
       <div ref={ref} className={cls} style={{ left: s.x, top: s.y, width: NODE_W }} onPointerDown={onPointerDown}>
         <div className="fb-step__head">
           <span className="fb-chip"><Icon name="chatinbox" size={14} /></span>
-          <span className="fb-step__titles"><span className="fb-step__title">Visitor opens chat</span><span className="fb-step__kind">After the pre-chat form</span></span>
+          <span className="fb-step__titles"><span className="fb-step__title">User opens chat</span><span className="fb-step__kind">After the pre-chat form</span></span>
           {errors > 0 && <span className="fb-step__badge">{errors}</span>}
         </div>
         <div className="fb-ports">{s.outs.map((o) => <div key={o.id} data-out={o.id} className={`fb-port${o.to ? '' : ' is-empty'}`}><span className="fb-port__label">Start the flow</span><span className="fb-port__dot" onPointerDown={onPortDown ? (e) => onPortDown(e, o.id) : undefined} title="Drag onto a step to connect" /></div>)}</div>
@@ -378,16 +378,39 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
         {(s.type === 'message' || s.type === 'buttons' || s.type === 'question') && (
           d.text?.trim() ? <div className="fb-bubble">{d.text}</div> : <div className="fb-bubble is-empty">{s.type === 'message' ? 'Write a message…' : 'Write a question…'}</div>
         )}
+        {/* Condition: each branch is its own output, with its connector on the card edge beside it; Else is the last */}
         {s.type === 'condition' && (
-          <div className="fb-rules">
-            {rulesOf(d).map((r, n) => (
-              <Fragment key={r.id ?? n}>
-                {n > 0 && <span className="fb-rules__join">{d.match === 'any' ? 'or' : 'and'}</span>}
-                <div className={`fb-rule${r.field ? '' : ' is-empty'}`}>
-                  {r.field ? <><Icon name={fieldTypeIcon[fieldById(r.field)!.type]} size={14} /><span>{describeRule(r)}</span></> : 'Pick a field to check…'}
+          <div className="fb-cbranches">
+            {branchesOf(d).map((b, bi) => {
+              const o = s.outs[bi]
+              return (
+                <div key={b.id} className={`fb-cbranch${o?.to ? '' : ' is-empty'}`}>
+                  <span className="fb-cbranch__name">{bi === 0 ? 'If' : 'Else if'}</span>
+                  {/* The output is the checks, not the label above them, so the dot sits level with the boxes */}
+                  <div className="fb-cbranch__rules" data-out={o?.id}>
+                  {b.rules.map((r, n) => (
+                    <Fragment key={r.id ?? n}>
+                      {n > 0 && <span className="fb-rules__join">{b.match === 'any' ? 'or' : 'and'}</span>}
+                      <div className={`fb-rule${r.field ? '' : ' is-empty'}`}>
+                        {r.field ? <><Icon name={fieldTypeIcon[fieldById(r.field)!.type]} size={14} /><span>{describeRule(r)}</span></> : 'Pick a field to check…'}
+                      </div>
+                    </Fragment>
+                  ))}
+                  {o && <span className="fb-port__dot" onPointerDown={onPortDown ? (e) => onPortDown(e, o.id) : undefined} title="Drag onto a step to connect" />}
+                  </div>
                 </div>
-              </Fragment>
-            ))}
+              )
+            })}
+            {(() => {
+              const o = s.outs[s.outs.length - 1]
+              return o && (
+                <div data-out={o.id} className={`fb-cbranch fb-cbranch--else${o.to ? '' : ' is-empty'}`}>
+                  <span className="fb-cbranch__name">Else</span>
+                  <span className="fb-cbranch__hint">Everyone else</span>
+                  <span className="fb-port__dot" onPointerDown={onPortDown ? (e) => onPortDown(e, o.id) : undefined} title="Drag onto a step to connect" />
+                </div>
+              )
+            })()}
           </div>
         )}
         {s.type === 'aiAgent' && (
@@ -402,13 +425,13 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
           <div className="fb-meta"><Icon name="save" size={14} /><span>Saves to <b>{field.label}</b></span></div>
         )}
       </div>
-      {s.outs.length > 0 && (
+      {s.outs.length > 0 && s.type !== 'condition' && (
         <div className="fb-ports">
           {s.outs.map((o, i) => (
             <div key={o.id} data-out={o.id} className={`fb-port${o.to ? '' : ' is-empty'}${o.fallback ? ' is-fallback' : ''}`}>
               <span className="fb-port__label">
-                {s.type === 'condition' ? (i === 0 ? <><b>True</b> · {describeCondition(d)}</> : <b>Otherwise</b>)
-                  : s.type === 'buttons' ? <>{o.id === d.catchAll && <Icon name="text" size={14} />}{o.label.trim() || <i>Untitled button</i>}</>
+                {s.type === 'condition' ? <b>{conditionOutName(s, i) === 'Else if' ? `Else if ${i}` : conditionOutName(s, i)}</b>
+                  : s.type === 'buttons' ? <>{o.id === d.catchAll && <Icon name="text" size={14} />}{buttonLabel(s, o)}</>
                   : s.type === 'question' ? 'After the answer' : 'Then'}
               </span>
               <span className="fb-port__dot" onPointerDown={onPortDown ? (e) => onPortDown(e, o.id) : undefined} title="Drag onto a step to connect" />

@@ -19,6 +19,8 @@ export type CustomField = {
   aiPrompt?: string
   /** Set when the field is created from the side sheet. */
   availability?: { ticketsOnly: boolean; ticketForms: boolean; webForms: boolean }
+  /** Made from a Buttons step's buttons: its options follow that step's labels. */
+  sourceStep?: string
 }
 
 /** The custom fields saved on the Chat-Support inbox. Conditions read them; Buttons and Question steps can save answers into them. */
@@ -47,6 +49,14 @@ export function addCustomField(f: Omit<CustomField, 'id'>): CustomField {
   customFields.push(field)
   fieldsChanged()
   return field
+}
+/** Keeps a dropdown made from a Buttons step in step with the buttons' labels. */
+export function syncFieldOptions(id: string, options: string[]) {
+  const f = customFields.find((x) => x.id === id)
+  const next = [...new Set(options.map((o) => o.trim()).filter(Boolean))]
+  if (!f || JSON.stringify(f.options) === JSON.stringify(next)) return
+  f.options = next
+  fieldsChanged()
 }
 export function setFieldEnabled(id: string, on: boolean) {
   const f = customFields.find((x) => x.id === id)
@@ -102,6 +112,8 @@ export type StepData = {
   op?: Operator
   value?: string
   more?: Rule[]
+  /** Condition: "Else if" branches, checked in order after the If; each has its own output (before the last, Else). */
+  elseIfs?: Branch[]
   /** "all": every rule must hold (AND). "any": one is enough (OR). Default "all". */
   match?: 'all' | 'any'
   /** Buttons: the button that also takes typed replies matching no button (none: show the buttons again, PRD §8). */
@@ -124,12 +136,19 @@ export const fromRules = (rules: Rule[]): Partial<StepData> => {
   return { field: first.field, op: first.op, value: first.value, more: rest }
 }
 
+/** A branch of a Condition: its rules, combined with AND (all) or OR (any). */
+export type Branch = { id: string; rules: Rule[]; match?: 'all' | 'any' }
+/** If, then each Else if, in order. The step's outputs line up with these, and the last output is Else. */
+export const branchesOf = (d: StepData): Branch[] => [{ id: 'if', rules: rulesOf(d), match: d.match }, ...(d.elseIfs ?? [])]
+/** "If", "Else if" or "Else" for a condition's n-th output. */
+export const conditionOutName = (s: Step, n: number) => (n === 0 ? 'If' : n === s.outs.length - 1 ? 'Else' : 'Else if')
+
 export type Step = { id: string; type: StepType; x: number; y: number; data: StepData; outs: Out[] }
 export type Graph = { steps: Step[] }
 
 export type StepMeta = { label: string; icon: IconName; /** Pastel family for its colour chip. */ tone: string; description: string; ending?: boolean; group: 'talk' | 'logic' | 'end' }
 export const stepMeta: Record<StepType, StepMeta> = {
-  start: { label: 'Start', icon: 'chatinbox', tone: 'primary', description: 'Visitor opens chat', group: 'talk' },
+  start: { label: 'Start', icon: 'chatinbox', tone: 'primary', description: 'User opens chat', group: 'talk' },
   message: { label: 'Message', icon: 'conversation', tone: 'pastelLightBlue', description: 'Send a message, then carry on', group: 'talk' },
   buttons: { label: 'Buttons', icon: 'listview', tone: 'pastelViolet', description: 'Offer 2 to 8 choices, each with its own branch', group: 'talk' },
   question: { label: 'Question', icon: 'text', tone: 'pastelPurple', description: 'Ask for a typed answer and save it', group: 'talk' },
@@ -153,13 +172,16 @@ export function copyStep(src: Step, x = src.x + 40, y = src.y + 40): Step {
   return { id: uid(), type: src.type, x, y, data, outs: src.outs.map((o) => ({ ...o, id: ids.get(o.id)!, to: null })) }
 }
 
+/** A button's label, or its default "Button N" while it has none. */
+export const buttonLabel = (s: Step, o: Out) => o.label.trim() || `Button ${s.outs.filter((x) => !x.fallback).indexOf(o) + 1}`
+
 export function newStep(type: StepType, x = 0, y = 0): Step {
   const base = { id: uid(), type, x, y }
   switch (type) {
     case 'message': return { ...base, data: { text: '' }, outs: [{ id: uid('o'), label: 'Next', to: null }] }
     case 'question': return { ...base, data: { text: '' }, outs: [{ id: uid('o'), label: 'After the answer', to: null }] }
-    case 'buttons': return { ...base, data: { text: 'What can we help you with?' }, outs: [{ id: uid('o'), label: 'Option 1', to: null }, { id: uid('o'), label: 'Option 2', to: null }] }
-    case 'condition': return { ...base, data: { op: 'is' }, outs: [{ id: uid('o'), label: 'True', to: null }, { id: uid('o'), label: 'Otherwise', to: null }] }
+    case 'buttons': return { ...base, data: { text: 'What can we help you with?' }, outs: [{ id: uid('o'), label: 'Button 1', to: null }, { id: uid('o'), label: 'Button 2', to: null }] }
+    case 'condition': return { ...base, data: { op: 'is' }, outs: [{ id: uid('o'), label: 'If', to: null }, { id: uid('o'), label: 'Else', to: null }] }
     case 'aiAgent': return { ...base, data: { mode: 'unassigned', agents: [] }, outs: [] }
     case 'assign': return { ...base, data: { mode: 'roundRobin', agents: [] }, outs: [] }
     case 'end': return { ...base, data: { text: 'Thanks for reaching out. We’ll get back to you by email.' }, outs: [] }
@@ -306,7 +328,7 @@ export function validate(g: Graph): Issue[] {
     if (s.type !== 'start' && !linked.has(s.id)) issues.push({ stepId: s.id, severity: 'error', message: 'This step isn’t connected to the flow. Connect it or delete it.' })
     for (const [n, o] of s.outs.entries()) {
       if (!o.to) {
-        const what = s.type === 'buttons' ? (o.fallback ? 'The “Anything else” branch' : `The “${o.label || 'Untitled'}” button`) : s.type === 'condition' ? `The “${n === 0 ? 'True' : 'Otherwise'}” branch` : s.type === 'start' ? 'The flow' : 'This step'
+        const what = s.type === 'buttons' ? (o.fallback ? 'The “Anything else” branch' : `The “${buttonLabel(s, o)}” button`) : s.type === 'condition' ? `The “${conditionOutName(s, n)}” branch` : s.type === 'start' ? 'The flow' : 'This step'
         issues.push({ stepId: s.id, outId: o.id, severity: 'error', message: `${what} leads nowhere. Add a next step or end the branch.` })
       }
     }
@@ -325,12 +347,14 @@ export function validate(g: Graph): Issue[] {
       }
     }
     if (s.type === 'condition') {
-      const rules = rulesOf(d)
-      rules.forEach((r, n) => {
-        const which = rules.length > 1 ? `Condition ${n + 1}: ` : ''
-        const f = fieldById(r.field)
-        if (!f) issues.push({ stepId: s.id, severity: 'error', message: `${which}pick the field it checks.` })
-        else if (needsValue(r.op) && !r.value?.toString().trim()) issues.push({ stepId: s.id, severity: 'error', message: `${which}pick the value ${f.label} is compared with.` })
+      branchesOf(d).forEach((b, bi) => {
+        const where = bi === 0 ? 'If' : `Else if ${bi}`
+        b.rules.forEach((r, n) => {
+          const which = `${where}, condition ${n + 1}: `
+          const f = fieldById(r.field)
+          if (!f) issues.push({ stepId: s.id, severity: 'error', message: `${which}pick the field it checks.` })
+          else if (needsValue(r.op) && !r.value?.toString().trim()) issues.push({ stepId: s.id, severity: 'error', message: `${which}pick the value ${f.label} is compared with.` })
+        })
       })
     }
     if (s.type === 'assign') {
@@ -362,16 +386,23 @@ export function describeRule(r: Rule) {
 }
 /** The whole condition in one line, rules joined by "and" or "or". */
 export function describeCondition(d: StepData) {
-  return rulesOf(d).map(describeRule).join(d.match === 'any' ? ' or ' : ' and ')
+  return describeBranch(branchesOf(d)[0])
 }
+export const describeBranch = (b: Branch) => b.rules.map(describeRule).join(b.match === 'any' ? ' or ' : ' and ')
 export const conditionOutLabel = (d: StepData) => (fieldById(d.field) ? describeCondition(d) : 'True')
 
 // ---------- Running a condition (test mode) ----------
 
 export type Visitor = { loggedIn: boolean; values: Record<string, string> }
 export function evaluate(d: StepData, visitor: Visitor): boolean {
-  const rules = rulesOf(d)
-  return d.match === 'any' ? rules.some((r) => evaluateRule(r, visitor)) : rules.every((r) => evaluateRule(r, visitor))
+  return evaluateBranch(branchesOf(d)[0], visitor)
+}
+export const evaluateBranch = (b: Branch, visitor: Visitor) =>
+  b.match === 'any' ? b.rules.some((r) => evaluateRule(r, visitor)) : b.rules.every((r) => evaluateRule(r, visitor))
+/** Which output a visitor takes: the first branch that holds, else the last output (Else). */
+export function pickOut(s: Step, visitor: Visitor): number {
+  const i = branchesOf(s.data).findIndex((b) => evaluateBranch(b, visitor))
+  return i >= 0 ? i : s.outs.length - 1
 }
 export function evaluateRule(d: Rule, visitor: Visitor): boolean {
   const f = fieldById(d.field)
@@ -404,12 +435,8 @@ type Spec = { type: StepType; data?: StepData; outs?: { label: string; fallback?
 function build(spec: Spec, steps: Step[]): string {
   const s = newStep(spec.type)
   if (spec.data) s.data = { ...s.data, ...spec.data }
-  // A spec's "fallback" branch becomes a visible "Others" button that also takes unmatched typed replies.
-  if (spec.outs) s.outs = spec.outs.map((o) => {
-    const out: Out = { id: uid('o'), label: o.fallback ? 'Others' : o.label, to: o.next ? build(o.next, steps) : null }
-    if (o.fallback) s.data = { ...s.data, catchAll: out.id }
-    return out
-  })
+  // A spec's "fallback" branch becomes a visible "Others" button.
+  if (spec.outs) s.outs = spec.outs.map((o) => ({ id: uid('o'), label: o.fallback ? 'Others' : o.label, to: o.next ? build(o.next, steps) : null }))
   else if (spec.next && s.outs[0]) s.outs[0].to = build(spec.next, steps)
   if (s.type === 'condition') s.outs[0].label = conditionOutLabel(s.data)
   steps.push(s)
@@ -423,8 +450,8 @@ export function graphFrom(spec: Spec | null): Graph {
 
 export type TemplateId = 'reasonAi' | 'reasonPerson' | 'blank'
 export const templates: { id: TemplateId; label: string; description: string }[] = [
-  { id: 'reasonAi', label: 'Reason for contact, then AI agent, then a person', description: 'Visitors pick a reason. Billing goes straight to finance; the rest go to the AI agent, which hands over to a round robin.' },
-  { id: 'reasonPerson', label: 'Reason for contact, then a person', description: 'Visitors pick a reason and each reason reaches the agents who handle it.' },
+  { id: 'reasonAi', label: 'Reason for contact, then AI agent, then a person', description: 'Users pick a reason. Billing goes straight to finance; the rest go to the AI agent, which hands over to a round robin.' },
+  { id: 'reasonPerson', label: 'Reason for contact, then a person', description: 'Users pick a reason and each reason reaches the agents who handle it.' },
   { id: 'blank', label: 'Blank flow', description: 'Start from an empty canvas.' },
 ]
 

@@ -153,7 +153,7 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
     onSave(graph, name)
     setBanner(flow.live
       ? { tone: 'success', text: 'Saved. New chats get this version; chats already in the flow finish on the old one.' }
-      : { tone: 'success', text: 'Saved. The flow is off, so visitors don’t see it yet.', action: { label: 'Turn on for Chat-Support', run: () => { onTurnOn(); setBanner({ tone: 'success', text: 'The flow is on. Chats that start from now get it.' }) } } })
+      : { tone: 'success', text: 'Saved. The flow is off, so users don’t see it yet.', action: { label: 'Turn on for Chat-Support', run: () => { onTurnOn(); setBanner({ tone: 'success', text: 'The flow is on. Chats that start from now get it.' }) } } })
   }
 
   // Testing opens the chat widget over the canvas and closes the side sheet, which is only for editing.
@@ -263,7 +263,7 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
 // ---------- the "add a step" menu ----------
 
 const groups: { label: string; types: StepType[] }[] = [
-  { label: 'Talk to the visitor', types: ['message', 'buttons', 'question'] },
+  { label: 'Talk to the user', types: ['message', 'buttons', 'question'] },
   { label: 'Decide', types: ['condition'] },
   { label: 'End the branch', types: ['aiAgent', 'assign', 'end'] },
 ]

@@ -9,7 +9,7 @@ import { Button } from '../../components/Button'
 import { Input } from '../../components/Input'
 import { Switch } from '../../components/Switch'
 import { SelectField } from './Inspector'
-import { agentById, customFields, describeCondition, describeRoute, evaluate, catchAllOut, fieldById, firstName, matchOption, rulesOf, stepById } from './model'
+import { agentById, customFields, describeCondition, describeRoute, evaluate, fieldById, firstName, matchOption, rulesOf, stepById, branchesOf, conditionOutName, pickOut } from './model'
 import type { Graph, Out, Step, Visitor } from './model'
 import type { TestTrace } from './FlowCanvas'
 import { loadSettings } from '../WidgetDesign/widgetSettings'
@@ -65,8 +65,8 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
   const follow = (s: Step, out: Out | undefined) => {
     if (!out) return
     if (!out.to || !stepById(graphRef.current, out.to)) {
-      const what = s.type === 'buttons' ? `The “${out.label}” button` : s.type === 'condition' ? `The “${s.outs.indexOf(out) === 0 ? 'True' : 'Otherwise'}” branch` : 'This step'
-      push({ kind: 'stuck', stepId: s.id, text: `${what} leads nowhere, so a real visitor would be stuck here. Add a next step before saving.` })
+      const what = s.type === 'buttons' ? `The “${out.label}” button` : s.type === 'condition' ? `The “${conditionOutName(s, s.outs.indexOf(out))}” branch` : 'This step'
+      push({ kind: 'stuck', stepId: s.id, text: `${what} leads nowhere, so a real user would be stuck here. Add a next step before saving.` })
       publish(s.id, out.id)
       return
     }
@@ -100,15 +100,15 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
       case 'condition': {
         // Only fields Omni knows (or the flow collected) count; the rest make their rule not met.
         const knownValues = Object.fromEntries(Object.entries(r.values).filter(([k]) => r.known.has(k)))
-        const ok = evaluate(d, { loggedIn: true, values: knownValues })
-        const facts = rulesOf(d).map((rule) => {
+        const pick = pickOut(s, { loggedIn: true, values: knownValues })
+        const facts = branchesOf(d).flatMap((b) => b.rules).map((rule) => {
           const f = fieldById(rule.field)
           if (!f) return 'No field picked'
           const raw = knownValues[f.id] ?? ''
-          return raw ? `${f.label} is ${f.type === 'number' ? Number(raw).toLocaleString() : raw}` : `${f.label} isn’t known for this visitor`
+          return raw ? `${f.label} is ${f.type === 'number' ? Number(raw).toLocaleString() : raw}` : `${f.label} isn’t known for this user`
         })
-        push({ kind: 'system', tone: 'info', text: `Checked: ${describeCondition(d)} → ${ok ? 'True' : 'Otherwise'}`, detail: [...new Set(facts)].join('. ') })
-        follow(s, s.outs[ok ? 0 : 1])
+        push({ kind: 'system', tone: 'info', text: `Checked the condition → ${conditionOutName(s, pick)}`, detail: [...new Set(facts)].join('. ') })
+        follow(s, s.outs[pick])
         break
       }
       case 'aiAgent':
@@ -196,9 +196,6 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
 
   /** No option fits: show them all once more; the second time, take "Anything else" (or Unassigned). PRD §8. */
   const miss = (s: Step, misses: number, typed: string) => {
-    // A catch-all button takes it straight away, saved as that button (the visitor's words stay in the chat).
-    const ca = catchAllOut(s)
-    if (ca) { setWaiting(null); answer(s, ca.label, 'Choice'); follow(s, ca); return }
     const opts = s.outs.filter((o) => !o.fallback)
     if (misses === 0) {
       setWaiting({ stepId: s.id, type: 'buttons', misses: 1 })
@@ -289,7 +286,7 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
           <div key={i} className="hot-ci-msg hot-ci-msg--in">
             <span className="hot-ci-choices fb-tw-choices">
               {it.options.map((o) => (
-                <button key={o.id} type="button" className={it.picked === o.id ? 'is-picked' : undefined} disabled={!!it.picked} onClick={() => pick(it.stepId, o)}>{o.label || 'Untitled'}</button>
+                <button key={o.id} type="button" className={it.picked === o.id ? 'is-picked' : undefined} disabled={!!it.picked} onClick={() => pick(it.stepId, o)}>{o.label.trim() || 'Button'}</button>
               ))}
             </span>
             {meta}

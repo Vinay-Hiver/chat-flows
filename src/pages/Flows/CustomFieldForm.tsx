@@ -49,8 +49,11 @@ const row = (v = '') => ({ id: `v${rowSeq++}`, v })
 const emptyDraft = (): Draft => ({ label: '', description: '', showInfo: false, options: [row()], aiPrompt: '', availability: { ticketsOnly: false, ticketForms: true, webForms: true } })
 
 /** The form state and what Save writes. Dropdowns need a name and at least one value. */
-export function useFieldDraft(type: FieldType) {
-  const [d, setD] = useState<Draft>(emptyDraft)
+export function useFieldDraft(type: FieldType, prefill?: string[], sourceStep?: string) {
+  const [d, setD] = useState<Draft>(() => {
+    const base = emptyDraft()
+    return prefill?.length ? { ...base, options: [...prefill.map((v) => row(v)), row()] } : base
+  })
   const values = d.options.map((o) => o.v.trim()).filter(Boolean)
   const valid = d.label.trim() !== '' && (type !== 'dropdown' || values.length > 0)
   const save = (): CustomField => addCustomField({
@@ -58,6 +61,7 @@ export function useFieldDraft(type: FieldType) {
     options: type === 'dropdown' ? [...new Set(values)] : undefined,
     aiPrompt: type === 'text' ? d.aiPrompt.trim() || undefined : undefined,
     availability: d.availability,
+    sourceStep,
   })
   return { d, setD, valid, save }
 }
@@ -161,8 +165,8 @@ const FADE_MS = 180 // crossfade length: the old screen fades out while the new 
 type View = { key: string; type: FieldType | null; leaving: boolean }
 let viewSeq = 0
 
-export function CustomFieldSheet({ types, onClose, onCreated, container }: { types?: FieldType[]; onClose: () => void; onCreated: (f: CustomField) => void; container?: HTMLElement | null }) {
-  const only = types && types.length === 1 ? types[0] : null
+export function CustomFieldSheet({ types, onClose, onCreated, container, prefill, sourceStep }: { types?: FieldType[]; onClose: () => void; onCreated: (f: CustomField) => void; container?: HTMLElement | null; /** Open straight on a Dropdown form with these values. */ prefill?: string[]; sourceStep?: string }) {
+  const only = prefill ? 'dropdown' : types && types.length === 1 ? types[0] : null
   // Screens are a short list: changing screen marks the current one as leaving and adds the next, so both are on
   // screen together for one crossfade (no gap), then the old one is removed. Keys keep each screen's state while it fades.
   const [views, setViews] = useState<View[]>([{ key: `v${viewSeq++}`, type: only, leaving: false }])
@@ -189,7 +193,7 @@ export function CustomFieldSheet({ types, onClose, onCreated, container }: { typ
     <div className="cf-sheet__views">
       {views.map((v) => (
         <div key={v.key} className={`cf-sheet__view${v.leaving || leaving ? ' is-fading' : ''}`} aria-hidden={v.leaving || undefined}>
-          {v.type ? <SheetForm type={v.type} onBack={only ? close : () => go(null)} onClose={close} onCreated={created} /> : (
+          {v.type ? <SheetForm type={v.type} prefill={prefill} sourceStep={sourceStep} onBack={only ? close : () => go(null)} onClose={close} onCreated={created} /> : (
             <>
               <header className="cf-sheet__head">
                 <Button variant="ghost" size="sm" iconOnly aria-label="Back" onClick={close}><Icon name="arrowback" size={16} /></Button>
@@ -210,8 +214,8 @@ export function CustomFieldSheet({ types, onClose, onCreated, container }: { typ
   )
 }
 
-function SheetForm({ type, onBack, onClose, onCreated }: { type: FieldType; onBack: () => void; onClose: () => void; onCreated: (f: CustomField) => void }) {
-  const { d, setD, valid, save } = useFieldDraft(type)
+function SheetForm({ type, onBack, onClose, onCreated, prefill, sourceStep }: { type: FieldType; onBack: () => void; onClose: () => void; onCreated: (f: CustomField) => void; prefill?: string[]; sourceStep?: string }) {
+  const { d, setD, valid, save } = useFieldDraft(type, prefill, sourceStep)
   const label = FIELD_TYPES.find((t) => t.type === type)!.label
   return (
     <>

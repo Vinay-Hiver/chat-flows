@@ -47,3 +47,18 @@
 .fb-free .show-errors .fb-step--buttons .fb-port.is-empty .fb-port__dot { border-color: var(--errorBorderDefault); }
 /* Footer: 12px padding, 2px after the options section */
 .fb-free .fb-step--buttons .fb-step__saved { margin-top: var(--spacing05); padding-top: var(--spacing3); }
+
+/* Condition card: each branch (If, Else if…, Else) is an output; its connector sits on the card edge level with it */
+.fb-free .fb-cbranches { display: flex; flex-direction: column; gap: var(--spacing2); }
+.fb-free .fb-cbranch { display: flex; flex-direction: column; gap: 4px; }
+/* The checks hold the dot; only they are positioned, so ports are still measured from the card */
+.fb-free .fb-cbranch__rules { position: relative; display: flex; flex-direction: column; gap: 4px; }
+.fb-free .fb-cbranch--else { position: relative; }
+.fb-free .fb-cbranch__name { font: var(--fontWeightMedium) 12px/18px var(--fontFamily); color: var(--slateTextSubtle); }
+.fb-free .fb-cbranch--else { flex-direction: row; align-items: center; gap: var(--spacing15); padding: var(--spacing2) 10px; border: 1px dashed var(--slateBorderDefault); border-radius: var(--radius8); }
+.fb-free .fb-cbranch--else .fb-cbranch__name { font-size: 14px; line-height: 20px; color: var(--slateTextTitle); }
+.fb-free .fb-cbranch__hint { font: var(--fontWeightRegular) 13px/19px var(--fontFamily); color: var(--slateTextSubtle); }
+/* The dot reaches past the body padding (12px) to sit centred on the card edge */
+.fb-free .fb-cbranch__rules .fb-port__dot, .fb-free .fb-cbranch--else .fb-port__dot { position: absolute; top: 50%; right: calc(-1 * var(--spacing3) - 6px); margin-top: -6px; width: 12px; height: 12px; box-sizing: border-box; border: 1px solid var(--pastelOrangeBorderDefault); border-radius: 50%; background: var(--pastelOrangeBorderDefault); box-shadow: 0 0 0 2px var(--slateSurfaceWhite); cursor: crosshair; }
+.fb-free .fb-cbranch.is-empty .fb-port__dot, .fb-free .fb-cbranch--else.is-empty .fb-port__dot { background: var(--slateSurfaceWhite); box-shadow: none; }
+.fb-free .show-errors .fb-cbranch.is-empty .fb-port__dot { border-color: var(--errorBorderDefault); }

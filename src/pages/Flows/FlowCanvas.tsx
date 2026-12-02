@@ -6,7 +6,7 @@ import type { RefObject } from 'react'
 import { Icon } from '../../icons/Icon'
 import { Avatar } from '../../components/Avatar'
 import { Tooltip } from '../../components/Tooltip'
-import { agentById, describeCondition, describeRoute, describeRule, rulesOf, fieldById, fieldTypeIcon, isEnding, stepById, stepMeta } from './model'
+import { agentById, describeCondition, describeRoute, describeRule, rulesOf, fieldById, fieldTypeIcon, isEnding, stepById, stepMeta, buttonLabel, branchesOf, conditionOutName } from './model'
 import type { Graph, Issue, Step } from './model'
 
 export const NODE_W = 300 // card width, as in Figma (22:40)
@@ -90,8 +90,8 @@ function layoutTree(g: Graph, heights: Record<string, number>): Layout {
     s.outs.forEach((o, i) => {
       const ccx = colLeft + cols[i] / 2
       const child = o.to && stepById(g, o.to)
-      const kind = s.type === 'condition' ? (i === 0 ? 'true' : 'otherwise') : o.fallback ? 'fallback' : 'option'
-      const label = s.type === 'condition' ? (i === 0 ? 'True' : 'Otherwise') : o.label.trim() || 'Untitled button'
+      const kind = s.type === 'condition' ? (i === s.outs.length - 1 ? 'otherwise' : 'true') : o.fallback ? 'fallback' : 'option'
+      const label = s.type === 'condition' ? (conditionOutName(s, i) === 'Else if' ? `Else if ${i}` : conditionOutName(s, i)) : buttonLabel(s, o)
       L.chips.push({ x: ccx, y: chipY, outId: o.id, label, kind, empty: !child, catchAll: s.type === 'buttons' && o.id === s.data.catchAll })
       if (child) {
         const childTop = chipY + AFTER_CHIP
@@ -329,7 +329,7 @@ function StepCard({ step: s, x, y, selected, errors, warning, active, visited, d
       <div ref={ref} data-step={s.id} className={cls} style={{ left: x, top: y, width: NODE_W }}>
         <div className="fb-step__head">
           <span className="fb-chip"><Icon name="chatinbox" size={14} /></span>
-          <span className="fb-step__titles"><span className="fb-step__title">Visitor opens chat</span><span className="fb-step__kind">After the pre-chat form</span></span>
+          <span className="fb-step__titles"><span className="fb-step__title">User opens chat</span><span className="fb-step__kind">After the pre-chat form</span></span>
           {badge}
         </div>
       </div>
@@ -351,12 +351,18 @@ function StepCard({ step: s, x, y, selected, errors, warning, active, visited, d
         )}
         {s.type === 'condition' && (
           <div className="fb-rules">
-            {rulesOf(d).map((r, n) => (
-              <Fragment key={r.id ?? n}>
-                {n > 0 && <span className="fb-rules__join">{d.match === 'any' ? 'or' : 'and'}</span>}
-                <div className={`fb-rule${r.field ? '' : ' is-empty'}`}>
-                  {r.field ? <><Icon name={fieldTypeIcon[fieldById(r.field)!.type]} size={14} /><span>{describeRule(r)}</span></> : 'Pick a field to check…'}
-                </div>
+            {/* If, then any Else if branches, each with its checks */}
+            {branchesOf(d).map((b, bi) => (
+              <Fragment key={b.id}>
+                {bi > 0 && <span className="fb-rules__branch">Else if</span>}
+                {b.rules.map((r, n) => (
+                  <Fragment key={r.id ?? n}>
+                    {n > 0 && <span className="fb-rules__join">{b.match === 'any' ? 'or' : 'and'}</span>}
+                    <div className={`fb-rule${r.field ? '' : ' is-empty'}`}>
+                      {r.field ? <><Icon name={fieldTypeIcon[fieldById(r.field)!.type]} size={14} /><span>{describeRule(r)}</span></> : 'Pick a field to check…'}
+                    </div>
+                  </Fragment>
+                ))}
               </Fragment>
             ))}
           </div>
