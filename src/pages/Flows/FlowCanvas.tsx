@@ -6,6 +6,7 @@ import type { RefObject } from 'react'
 import { Icon } from '../../icons/Icon'
 import { Avatar } from '../../components/Avatar'
 import { Tooltip } from '../../components/Tooltip'
+import { ConditionCard } from './ConditionCard'
 import { agentById, describeCondition, describeRoute, describeRule, rulesOf, fieldById, fieldTypeIcon, isEnding, stepById, stepMeta, buttonLabel, branchesOf, conditionOutName } from './model'
 import type { Graph, Issue, Step } from './model'
 
@@ -234,7 +235,6 @@ export function FlowCanvas({ graph, selectedId, onSelect, onAdd, pendingAdd, iss
             return (
               <g key={l.outId} className={`fb-edge${taken ? ' is-taken' : ''}${empty ? ' is-empty' : ''}${stuck ? ' is-stuck' : ''}`}>
                 <path d={l.d} className="fb-edge__line" />
-                {l.arrow && <path d={`M ${l.arrow.x - 5} ${l.arrow.y - 8} L ${l.arrow.x} ${l.arrow.y - 2} L ${l.arrow.x + 5} ${l.arrow.y - 8}`} className="fb-edge__arrow" />}
               </g>
             )
           })}
@@ -349,24 +349,7 @@ function StepCard({ step: s, x, y, selected, errors, warning, active, visited, d
         {(s.type === 'message' || s.type === 'buttons' || s.type === 'question') && (
           d.text?.trim() ? <div className="fb-bubble">{d.text}</div> : <div className="fb-bubble is-empty">{s.type === 'message' ? 'Write a message…' : 'Write a question…'}</div>
         )}
-        {s.type === 'condition' && (
-          <div className="fb-rules">
-            {/* If, then any Else if branches, each with its checks */}
-            {branchesOf(d).map((b, bi) => (
-              <Fragment key={b.id}>
-                {bi > 0 && <span className="fb-rules__branch">Else if</span>}
-                {b.rules.map((r, n) => (
-                  <Fragment key={r.id ?? n}>
-                    {n > 0 && <span className="fb-rules__join">{b.match === 'any' ? 'or' : 'and'}</span>}
-                    <div className={`fb-rule${r.field ? '' : ' is-empty'}`}>
-                      {r.field ? <><Icon name={fieldTypeIcon[fieldById(r.field)!.type]} size={14} /><span>{describeRule(r)}</span></> : 'Pick a field to check…'}
-                    </div>
-                  </Fragment>
-                ))}
-              </Fragment>
-            ))}
-          </div>
-        )}
+        {s.type === 'condition' && <ConditionCard step={s} />}
         {s.type === 'aiAgent' && (
           <>
             <div className="fb-line">Answers with the flow’s answers as context</div>
@@ -376,13 +359,9 @@ function StepCard({ step: s, x, y, selected, errors, warning, active, visited, d
         {s.type === 'assign' && <RouteSummary mode={d.mode} ids={d.agents ?? []} />}
         {s.type === 'end' && <div className="fb-line">{d.text?.trim() ? `“${d.text}”` : 'Closes the chat'}</div>}
         {s.type === 'buttons' && <div className="fb-meta"><Icon name="listview" size={14} /><span>{buttons} buttons{s.outs.some((o) => o.fallback) ? ' + Anything else' : ''}</span></div>}
-        {s.type === 'question' && <div className="fb-meta"><Icon name="text" size={14} /><span>Waits for a typed answer</span></div>}
-        {field && s.type === 'question' && (
-          <div className="fb-meta"><Icon name="save" size={14} /><span>Saves to <b>{field.label}</b></span></div>
-        )}
       </div>
       {/* Buttons (Figma 22:40): where the reply is saved sits in its own footer, after the options */}
-      {field && s.type === 'buttons' && (
+      {field && (s.type === 'buttons' || s.type === 'question') && (
         <div className="fb-step__saved"><span className="fb-step__saved-label">Reply saved to</span><span className="fb-field-chip" title={field.label}><Icon name={fieldTypeIcon[field.type]} size={14} /><span className="fb-field-chip__label">{field.label}</span></span></div>
       )}
     </div>

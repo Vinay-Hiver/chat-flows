@@ -149,9 +149,9 @@ export type Graph = { steps: Step[] }
 export type StepMeta = { label: string; icon: IconName; /** Pastel family for its colour chip. */ tone: string; description: string; ending?: boolean; group: 'talk' | 'logic' | 'end' }
 export const stepMeta: Record<StepType, StepMeta> = {
   start: { label: 'Start', icon: 'chatinbox', tone: 'primary', description: 'User opens chat', group: 'talk' },
-  message: { label: 'Message', icon: 'conversation', tone: 'pastelLightBlue', description: 'Send a message, then carry on', group: 'talk' },
-  buttons: { label: 'Buttons', icon: 'listview', tone: 'pastelViolet', description: 'Offer 2 to 8 choices, each with its own branch', group: 'talk' },
-  question: { label: 'Question', icon: 'text', tone: 'pastelPurple', description: 'Ask for a typed answer and save it', group: 'talk' },
+  message: { label: 'Message', icon: 'chatinbox', tone: 'pastelLightBlue', description: 'Send a message, then carry on', group: 'talk' },
+  buttons: { label: 'Buttons', icon: 'bullet', tone: 'pastelViolet', description: 'Offer 2 to 8 choices, each with its own branch', group: 'talk' },
+  question: { label: 'Question', icon: 'help', tone: 'pastelPurple', description: 'Ask for a typed answer and save it', group: 'talk' },
   condition: { label: 'Condition', icon: 'filter', tone: 'pastelOrange', description: 'Branch on plan, MRR or another field', group: 'logic' },
   aiAgent: { label: 'AI agent', icon: 'aiagent', tone: 'pastelYellow', description: 'Let the AI agent answer, with the answers as context', ending: true, group: 'end' },
   assign: { label: 'Assign', icon: 'assigned', tone: 'pastelGreen', description: 'Send the chat to one agent or a round robin', ending: true, group: 'end' },

@@ -4,6 +4,7 @@ import type { RefObject } from 'react'
 import { Icon } from '../../../icons/Icon'
 import { Avatar } from '../../../components/Avatar'
 import { Tooltip } from '../../../components/Tooltip'
+import { ConditionCard } from '../ConditionCard'
 import { agentById, describeCondition, describeRoute, describeRule, rulesOf, fieldById, fieldTypeIcon, isEnding, stepMeta, collides, footprint, canConnect, reachable, buttonLabel, branchesOf, conditionOutName } from '../model'
 import type { Graph, Issue, Step } from '../model'
 
@@ -260,7 +261,6 @@ export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onA
           {edges.map((e) => (
             <g key={e.key} className={`fb-edge${e.taken ? ' is-taken' : ''}`}>
               <path d={e.d} className="fb-edge__line" />
-              <path d={`M ${e.to.x - 9} ${e.to.y + IN_Y - 5} L ${e.to.x - 3} ${e.to.y + IN_Y} L ${e.to.x - 9} ${e.to.y + IN_Y + 5}`} className="fb-edge__arrow" />
             </g>
           ))}
           {ghosts.map((g) => <path key={g.key} d={`M ${g.px} ${g.py} L ${g.x} ${g.y}`} className={`fb-ghost-line${g.stuck ? ' is-stuck' : ''}`} />)}
@@ -375,43 +375,26 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
         ) : warning ? <Tooltip content="Check the saved field" portal><span className="fb-step__warn"><Icon name="alerttriangle" size={14} /></span></Tooltip> : null}
       </div>
       <div className="fb-step__body">
-        {(s.type === 'message' || s.type === 'buttons' || s.type === 'question') && (
-          d.text?.trim() ? <div className="fb-bubble">{d.text}</div> : <div className="fb-bubble is-empty">{s.type === 'message' ? 'Write a message…' : 'Write a question…'}</div>
+        {(s.type === 'buttons' || s.type === 'question') && (
+          d.text?.trim() ? <div className="fb-bubble">{d.text}</div> : <div className="fb-bubble is-empty">Write a question…</div>
         )}
-        {/* Condition: each branch is its own output, with its connector on the card edge beside it; Else is the last */}
-        {s.type === 'condition' && (
-          <div className="fb-cbranches">
-            {branchesOf(d).map((b, bi) => {
-              const o = s.outs[bi]
-              return (
-                <div key={b.id} className={`fb-cbranch${o?.to ? '' : ' is-empty'}`}>
-                  <span className="fb-cbranch__name">{bi === 0 ? 'If' : 'Else if'}</span>
-                  {/* The output is the checks, not the label above them, so the dot sits level with the boxes */}
-                  <div className="fb-cbranch__rules" data-out={o?.id}>
-                  {b.rules.map((r, n) => (
-                    <Fragment key={r.id ?? n}>
-                      {n > 0 && <span className="fb-rules__join">{b.match === 'any' ? 'or' : 'and'}</span>}
-                      <div className={`fb-rule${r.field ? '' : ' is-empty'}`}>
-                        {r.field ? <><Icon name={fieldTypeIcon[fieldById(r.field)!.type]} size={14} /><span>{describeRule(r)}</span></> : 'Pick a field to check…'}
-                      </div>
-                    </Fragment>
-                  ))}
-                  {o && <span className="fb-port__dot" onPointerDown={onPortDown ? (e) => onPortDown(e, o.id) : undefined} title="Drag onto a step to connect" />}
-                  </div>
-                </div>
-              )
-            })}
-            {(() => {
-              const o = s.outs[s.outs.length - 1]
-              return o && (
-                <div data-out={o.id} className={`fb-cbranch fb-cbranch--else${o.to ? '' : ' is-empty'}`}>
-                  <span className="fb-cbranch__name">Else</span>
-                  <span className="fb-cbranch__hint">Everyone else</span>
-                  <span className="fb-port__dot" onPointerDown={onPortDown ? (e) => onPortDown(e, o.id) : undefined} title="Drag onto a step to connect" />
-                </div>
-              )
-            })()}
+        {/* Message (Figma 37:1364): no output label; the bubble itself is the output, its connector on the card edge beside it */}
+        {s.type === 'message' && (
+          <div className={`fb-msg-out${s.outs[0]?.to ? '' : ' is-empty'}`} data-out={s.outs[0]?.id}>
+            {d.text?.trim() ? <div className="fb-bubble">{d.text}</div> : <div className="fb-bubble is-empty">Write a message…</div>}
+            {s.outs[0] && <span className="fb-port__dot" onPointerDown={onPortDown ? (e) => onPortDown(e, s.outs[0].id) : undefined} title="Drag onto a step to connect" />}
           </div>
+        )}
+        {/* Condition (Figma 37:1253): a box per branch; each box is an output with its connector on the card edge */}
+        {s.type === 'condition' && (
+          <ConditionCard step={s} out={(i) => {
+            const o = s.outs[i]
+            return {
+              attrs: { 'data-out': o?.id },
+              className: `fb-cc__box--out${o?.to ? '' : ' is-empty'}`,
+              dot: o ? <span className="fb-port__dot" onPointerDown={onPortDown ? (e) => onPortDown(e, o.id) : undefined} title="Drag onto a step to connect" /> : null,
+            }
+          }} />
         )}
         {s.type === 'aiAgent' && (
           <>
@@ -421,18 +404,15 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
         )}
         {s.type === 'assign' && <RouteSummary mode={d.mode} ids={d.agents ?? []} />}
         {s.type === 'end' && <div className="fb-line">{d.text?.trim() ? `“${d.text}”` : 'Closes the chat'}</div>}
-        {field && s.type === 'question' && (
-          <div className="fb-meta"><Icon name="save" size={14} /><span>Saves to <b>{field.label}</b></span></div>
-        )}
       </div>
-      {s.outs.length > 0 && s.type !== 'condition' && (
+      {s.outs.length > 0 && s.type !== 'condition' && s.type !== 'message' && (
         <div className="fb-ports">
           {s.outs.map((o, i) => (
             <div key={o.id} data-out={o.id} className={`fb-port${o.to ? '' : ' is-empty'}${o.fallback ? ' is-fallback' : ''}`}>
               <span className="fb-port__label">
                 {s.type === 'condition' ? <b>{conditionOutName(s, i) === 'Else if' ? `Else if ${i}` : conditionOutName(s, i)}</b>
                   : s.type === 'buttons' ? <>{o.id === d.catchAll && <Icon name="text" size={14} />}{buttonLabel(s, o)}</>
-                  : s.type === 'question' ? 'After the answer' : 'Then'}
+                  : s.type === 'question' ? 'Answer' : 'Then'}
               </span>
               <span className="fb-port__dot" onPointerDown={onPortDown ? (e) => onPortDown(e, o.id) : undefined} title="Drag onto a step to connect" />
             </div>
@@ -441,7 +421,7 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
       )}
       {meta.ending && <div className="fb-step__end"><Icon name="tick" size={14} />Ends this branch</div>}
       {/* Buttons (Figma 22:40): where the reply is saved sits in its own footer, after the options */}
-      {field && s.type === 'buttons' && (
+      {field && (s.type === 'buttons' || s.type === 'question') && (
         <div className="fb-step__saved"><span className="fb-step__saved-label">Reply saved to</span><span className="fb-field-chip" title={field.label}><Icon name={fieldTypeIcon[field.type]} size={14} /><span className="fb-field-chip__label">{field.label}</span></span></div>
       )}
     </div>

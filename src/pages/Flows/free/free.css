@@ -38,15 +38,17 @@
 
 /* ---------- Buttons block outputs (Figma 22:40) ---------- */
 /* Options: 12px padding (right edge via the label's margin), 12px apart, 2px after the message section */
-.fb-free .fb-step--buttons .fb-ports { gap: var(--spacing3); margin-top: var(--spacing05); padding: var(--spacing3) 0 var(--spacing3) var(--spacing3); }
+/* Options (Figma 37:1207): 12px padding (the right side via the label's margin), 10px apart */
+.fb-free .fb-step--buttons .fb-ports { gap: var(--spacing25); margin-top: 0; padding: var(--spacing3) 0 var(--spacing3) var(--spacing3); }
 .fb-free .fb-step--buttons .fb-port { min-height: 0; }
-.fb-free .fb-step--buttons .fb-port__label { margin-right: var(--spacing3); padding: var(--spacing15) var(--spacing3); border-color: var(--pastelPurpleBorderLight); border-radius: var(--radius8); background: var(--primaryPurpleSurfaceSubtle); font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--pastelPurpleTextBody); }
+.fb-free .fb-step--buttons .fb-port__label { margin-right: var(--spacing3); padding: var(--spacing1) var(--spacing25); border-color: var(--pastelPurpleBorderLight); border-radius: var(--radius6); background: var(--primaryPurpleSurfaceSubtle); font: var(--fontWeightMedium) 13px/19px var(--fontFamily); color: var(--pastelPurpleTextBody); }
 /* Connector: a 12px light-blue ring centred on the card edge (Figma 30:404); filled once connected */
-.fb-free .fb-step--buttons .fb-port__dot { right: -6px; width: 12px; height: 12px; box-sizing: border-box; border: 1px solid var(--pastelLightBlueBorderDefault); background: var(--pastelLightBlueBorderDefault); box-shadow: 0 0 0 2px var(--slateSurfaceWhite); }
+.fb-free .fb-step--buttons .fb-port__dot { right: -6px; width: 12px; height: 12px; box-sizing: border-box; border: 1px solid var(--primaryBorderDefault); background: var(--primaryBorderDefault); box-shadow: 0 0 0 2px var(--slateSurfaceWhite); }
 .fb-free .fb-step--buttons .fb-port.is-empty .fb-port__dot { background: var(--slateSurfaceWhite); box-shadow: none; }
 .fb-free .show-errors .fb-step--buttons .fb-port.is-empty .fb-port__dot { border-color: var(--errorBorderDefault); }
 /* Footer: 12px padding, 2px after the options section */
-.fb-free .fb-step--buttons .fb-step__saved { margin-top: var(--spacing05); padding-top: var(--spacing3); }
+/* Footer: 12px all round */
+.fb-free .fb-step--buttons .fb-step__saved { margin-top: 0; padding-top: var(--spacing3); }
 
 /* Condition card: each branch (If, Else if…, Else) is an output; its connector sits on the card edge level with it */
 .fb-free .fb-cbranches { display: flex; flex-direction: column; gap: var(--spacing2); }
@@ -59,6 +61,42 @@
 .fb-free .fb-cbranch--else .fb-cbranch__name { font-size: 14px; line-height: 20px; color: var(--slateTextTitle); }
 .fb-free .fb-cbranch__hint { font: var(--fontWeightRegular) 13px/19px var(--fontFamily); color: var(--slateTextSubtle); }
 /* The dot reaches past the body padding (12px) to sit centred on the card edge */
-.fb-free .fb-cbranch__rules .fb-port__dot, .fb-free .fb-cbranch--else .fb-port__dot { position: absolute; top: 50%; right: calc(-1 * var(--spacing3) - 6px); margin-top: -6px; width: 12px; height: 12px; box-sizing: border-box; border: 1px solid var(--pastelOrangeBorderDefault); border-radius: 50%; background: var(--pastelOrangeBorderDefault); box-shadow: 0 0 0 2px var(--slateSurfaceWhite); cursor: crosshair; }
+.fb-free .fb-cbranch__rules .fb-port__dot, .fb-free .fb-cbranch--else .fb-port__dot { position: absolute; top: 50%; right: calc(-1 * var(--spacing3) - 6px); margin-top: -6px; width: 12px; height: 12px; box-sizing: border-box; border: 1px solid var(--primaryBorderDefault); border-radius: 50%; background: var(--primaryBorderDefault); box-shadow: 0 0 0 2px var(--slateSurfaceWhite); cursor: crosshair; }
 .fb-free .fb-cbranch.is-empty .fb-port__dot, .fb-free .fb-cbranch--else.is-empty .fb-port__dot { background: var(--slateSurfaceWhite); box-shadow: none; }
 .fb-free .show-errors .fb-cbranch.is-empty .fb-port__dot { border-color: var(--errorBorderDefault); }
+
+/* Every block's output pills follow the Buttons/Question design (Figma 37:1207, 37:1232): 4×10, radius 6, 13/19 medium, purple */
+.fb-free .fb-step:not(.fb-step--start) .fb-ports { gap: var(--spacing25); padding: var(--spacing3) 0 var(--spacing3) var(--spacing3); }
+.fb-free .fb-step:not(.fb-step--start) .fb-port { min-height: 0; }
+.fb-free .fb-step:not(.fb-step--start) .fb-port__label { margin-right: var(--spacing3); padding: var(--spacing1) var(--spacing25); border-color: var(--pastelPurpleBorderLight); border-radius: var(--radius6); background: var(--primaryPurpleSurfaceSubtle); font: var(--fontWeightMedium) 13px/19px var(--fontFamily); color: var(--pastelPurpleTextBody); }
+.fb-free .fb-step:not(.fb-step--start) .fb-port__dot { right: -6px; width: 12px; height: 12px; box-sizing: border-box; border: 1px solid var(--primaryBorderDefault); background: var(--primaryBorderDefault); box-shadow: 0 0 0 2px var(--slateSurfaceWhite); }
+.fb-free .fb-step:not(.fb-step--start) .fb-port.is-empty .fb-port__dot { background: var(--slateSurfaceWhite); box-shadow: none; }
+.fb-free .fb-step:not(.fb-step--start) .fb-step__saved { padding-top: var(--spacing3); }
+/* Message: the bubble is the output; its connector sits on the card edge beside it */
+.fb-free .fb-msg-out { position: relative; }
+.fb-free .fb-msg-out .fb-port__dot { position: absolute; top: 50%; right: calc(-1 * var(--spacing3) - 6px); margin-top: -6px; width: 12px; height: 12px; box-sizing: border-box; border: 1px solid var(--primaryBorderDefault); border-radius: 50%; background: var(--primaryBorderDefault); box-shadow: 0 0 0 2px var(--slateSurfaceWhite); cursor: crosshair; }
+.fb-free .fb-msg-out.is-empty .fb-port__dot { background: var(--slateSurfaceWhite); box-shadow: none; }
+.fb-free .show-errors .fb-msg-out.is-empty .fb-port__dot { border-color: var(--errorBorderDefault); }
+/* Condition branch names and the Else row in body/sm */
+.fb-free .fb-cbranch__name, .fb-free .fb-cbranch--else .fb-cbranch__name { font: var(--text-body-sm-medium); }
+.fb-free .fb-cbranch__hint { font: var(--text-body-sm-regular); }
+
+/* ---------- One connector colour on every block: primary/border/default ---------- */
+/* Outputs: 12px ring on the card edge, hollow while open, filled once connected */
+.fb-free .fb-step .fb-port__dot,
+.fb-free .fb-cbranch__rules .fb-port__dot, .fb-free .fb-cbranch--else .fb-port__dot,
+.fb-free .fb-msg-out .fb-port__dot { width: 12px; height: 12px; box-sizing: border-box; border: 1.5px solid var(--primaryBorderDefault); border-radius: 50%; background: var(--primaryBorderDefault); box-shadow: 0 0 0 2px var(--slateSurfaceWhite); }
+.fb-free .fb-step .fb-port.is-empty .fb-port__dot,
+.fb-free .fb-cbranch.is-empty .fb-port__dot, .fb-free .fb-cbranch--else.is-empty .fb-port__dot,
+.fb-free .fb-msg-out.is-empty .fb-port__dot { background: var(--slateSurfaceWhite); box-shadow: none; }
+.fb-free .show-errors .fb-port.is-empty .fb-port__dot, .fb-free .show-errors .fb-cbranch.is-empty .fb-port__dot, .fb-free .show-errors .fb-msg-out.is-empty .fb-port__dot { border-color: var(--errorBorderDefault); }
+/* Input: the same ring on the left edge, level with the header, where lines arrive */
+.fb-free .fb-step__in { left: -6px; top: 18px; width: 12px; height: 12px; box-sizing: border-box; border: 1.5px solid var(--primaryBorderDefault); border-radius: 50%; background: var(--slateSurfaceWhite); }
+.fb-free .fb-step.is-unlinked .fb-step__in { background: var(--slateSurfaceWhite); box-shadow: none; border-style: dashed; }
+/* Condition boxes are the outputs: connector on the card edge, level with the middle of the box */
+.fb-free .fb-cc__box--out { position: relative; }
+.fb-free .fb-cc__box--out .fb-port__dot { position: absolute; top: 50%; right: calc(-1 * var(--spacing3) - 7px); margin-top: -6px; cursor: crosshair; }
+.fb-free .fb-cc__box--out.is-empty .fb-port__dot { background: var(--slateSurfaceWhite); box-shadow: none; }
+.fb-free .show-errors .fb-cc__box--out.is-empty .fb-port__dot { border-color: var(--errorBorderDefault); }
+/* Condition connectors sit on the card edge, clear of the branch boxes (the generic port rule would put them on the box edge) */
+.fb-free .fb-step .fb-cc__box--out .fb-port__dot { right: calc(-1 * var(--spacing3) - 7px); }
