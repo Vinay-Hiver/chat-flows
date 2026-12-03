@@ -19,12 +19,14 @@ import './FlowBuilder.css'
 
 // Kept outside the component so flows survive switching to another settings page and back.
 let store: Flow[] = seedFlows()
+/** The flows as they are now (Analytics reads them for the Chat flows report). */
+export const currentFlows = () => store
 const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
 /** `tree` (default) lays the flow out top to bottom; `free` is the drag-anywhere canvas. */
 export type FlowsVariant = 'tree' | 'free'
 
-export function FlowsPage({ variant = 'tree' }: { variant?: FlowsVariant }) {
+export function FlowsPage({ variant = 'free' }: { variant?: FlowsVariant }) {
   const [flows, setFlowsState] = useState<Flow[]>(store)
   const setFlows = (fn: (f: Flow[]) => Flow[]) => setFlowsState((f) => (store = fn(f)))
   const [openId, setOpenId] = useState<string | null>(null)
@@ -47,7 +49,8 @@ export function FlowsPage({ variant = 'tree' }: { variant?: FlowsVariant }) {
 
   const open = flows.find((f) => f.id === openId)
   if (open) {
-    const Builder = layout === 'free' ? FreeFlowBuilder : FlowBuilder
+    // Tree view is off for now: every flow opens on the free canvas.
+    const Builder = FreeFlowBuilder
     return (
       <Builder
         key={`${open.id}-${layout}`} flow={open} layout={layout} switched={switched} onLayout={(l) => { setSwitched(true); setLayout(l) }}
@@ -101,7 +104,7 @@ export function FlowsPage({ variant = 'tree' }: { variant?: FlowsVariant }) {
         const f: Flow = { id: uid('f'), name, draft: graph, saved: null, live: false, editedAt: today() }
         setFlows((l) => [...l, f])
         setCreating(false)
-        // New flows open on the free canvas; the Tree / Free switch is still there.
+        // New flows open on the free canvas.
         setLayout('free'); setSwitched(false)
         setOpenId(f.id)
       }} />}

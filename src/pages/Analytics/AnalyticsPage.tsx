@@ -1,11 +1,13 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
+import { Input } from '../../components/Input'
+import { Tag } from '../../components/Tag'
 import { Checkbox } from '../../components/Checkbox'
 import { Switch } from '../../components/Switch'
 import { Table } from '../../components/Table'
 import type { TableColumn } from '../../components/Table'
 import { Tabs } from '../../components/Tabs'
 import { Icon } from '../../icons/Icon'
-import { ConversationsSidebar } from '../../patterns/ConversationsSidebar'
 import { EmptyState } from '../../patterns/EmptyState'
 import { MainNav } from '../../patterns/MainNav'
 import { navSampleFooterItems, navSampleItems } from '../../patterns/MainNav/sampleData'
@@ -16,6 +18,9 @@ import type { NpsResponse, Period } from '../Nps/data'
 import type { Navigate } from '../Nps/nav'
 import { NpsValue, ScoreTag, SelectMenu } from '../Nps/shared'
 import '../Nps/nps.css'
+import { FlowAnalytics } from './FlowAnalytics'
+import { Select } from './Select'
+import './AnalyticsPage.css'
 
 const RANGES = [
   { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 90 days' }, { value: 'quarter', label: 'This quarter' }, { value: '365', label: 'Last 12 months' },
@@ -41,37 +46,47 @@ function weeklyTrend(p: Period, inbox: string) {
 }
 
 /** Analytics › Reports › NPS (spec §7, Support lead). Laid out like CSAT; no per-user table, because NPS isn't credited to agents. */
+/** Analytics, laid out like chat-nps: a left Reports panel, then the report. Opens on Chat flows (PRD §7). */
 export function AnalyticsPage({ onNavigate }: { onNavigate?: Navigate }) {
-  const [report, setReport] = useState('nps')
+  const [report, setReport] = useState('flows')
+  const [inbox, setInbox] = useState('all')
   return (
     <PageLayout
-      variant="home"
+      variant="home" className="ap-layout"
       nav={<MainNav items={navSampleItems} footerItems={navSampleFooterItems} value="analytics" onChange={(id) => onNavigate?.(id)} user={{ initial: 'J', name: 'John Cole' }} />}
-      sidebar={(
-        <ConversationsSidebar
-          title="Analytics" value={report} onChange={setReport}
-          sections={[{
-            title: 'Reports',
-            items: [
-              { id: 'overview', label: 'Overview', icon: 'analytics' },
-              { id: 'csat', label: 'CSAT', icon: 'csat' },
-              { id: 'nps', label: 'NPS', icon: 'csat' },
-              { id: 'sla', label: 'SLA', icon: 'sla' },
-              { id: 'response', label: 'Response time', icon: 'responsetime' },
-            ],
-          }]}
-        />
-      )}
+      sidebar={<ReportsPanel report={report} onReport={setReport} inbox={inbox} onInbox={setInbox} />}
     >
-      <div className="nps-page">
-        {report === 'nps' ? <NpsReport onOpenConversation={(conversationId) => onNavigate?.('conversations', { conversationId })} onOpenAccount={(accountId) => onNavigate?.('customers', { accountId })} /> : (
-          <>
-            <PageBar title={report === 'csat' ? 'CSAT' : report === 'sla' ? 'SLA' : report === 'response' ? 'Response time' : 'Overview'} />
-            <div className="nps-page__body"><EmptyState icon="search" title="Not part of this prototype" description="Open the NPS report to see chat NPS." /></div>
-          </>
-        )}
-      </div>
+      {report === 'flows' ? <FlowAnalytics inbox={inbox} /> : report === 'nps' ? (
+        <div className="nps-page"><NpsReport onOpenConversation={(conversationId) => onNavigate?.('conversations', { conversationId })} onOpenAccount={(accountId) => onNavigate?.('customers', { accountId })} /></div>
+      ) : (
+        <div className="ap-main"><div className="ap-head"><h1 className="ap-title">{report === 'csat' ? 'CSAT' : report === 'chats' ? 'Chats' : 'Insights'}</h1></div><EmptyState icon="search" title="Not part of this prototype" description="Open Chat flows to see how your flows perform." /></div>
+      )}
     </PageLayout>
+  )
+}
+
+function ReportsPanel({ report, onReport, inbox, onInbox }: { report: string; onReport: (v: string) => void; inbox: string; onInbox: (v: string) => void }) {
+  const [tab, setTab] = useState('reports')
+  const item = (id: string, label: ReactNode, extra?: ReactNode) => (
+    <button type="button" className={`ap-side__item${report === id ? ' ap-side__item--on' : ''}`} aria-current={report === id ? 'page' : undefined} onClick={() => onReport(id)}>{label}{extra}</button>
+  )
+  return (
+    <aside className="ap-side" aria-label="Analytics">
+      <nav className="ap-crumbs" aria-label="Breadcrumb"><span>Home</span><Icon name="chevronright" size={14} /><span className="ap-crumbs__here"><Icon name="analytics" size={14} />Analytics</span></nav>
+      <div className="ap-side__tabs"><Tabs tabs={[{ value: 'reports', label: 'Reports' }, { value: 'dashboards', label: 'Dashboards' }]} value={tab} onChange={setTab} aria-label="Analytics view" /></div>
+      <div className="ap-side__filters">
+        <Select icon="chatinbox" value={inbox} options={INBOXES} onChange={onInbox} label="Inbox" full />
+        <Input search size="sm" fullWidth placeholder="Search" aria-label="Search reports" />
+      </div>
+      <div className="ap-side__group">{item('insights', <span className="ap-side__label"><Icon name="magic" size={16} />Insights</span>, <Tag color="yellow">New</Tag>)}</div>
+      <div className="ap-side__group">
+        <span className="ap-side__heading"><Icon name="analytics" size={16} />Reports</span>
+        {item('chats', 'Chats')}
+        {item('flows', 'Chat flows')}
+        {item('csat', 'CSAT')}
+        {item('nps', 'NPS')}
+      </div>
+    </aside>
   )
 }
 

@@ -45,8 +45,8 @@
 .fb-edge.is-empty .fb-edge__line { stroke: var(--slateBorderDefault); stroke-dasharray: 4 4; }
 .show-errors .fb-edge.is-empty .fb-edge__line, .fb-edge.is-stuck .fb-edge__line { stroke: var(--errorBorderDefault); }
 
-.fb-edge-add { position: absolute; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin: -11px 0 0 -11px; padding: 0; border: 1px solid var(--slateBorderDefault); border-radius: 50%; background: var(--slateSurfaceWhite); color: var(--slateIconsSubtle); cursor: pointer; opacity: 0.85; transition: transform 0.12s, background 0.12s; }
-.fb-edge-add:hover, .fb-edge-add.is-open { opacity: 1; transform: scale(1.15); border-color: var(--primarySurfaceDefault); background: var(--primarySurfaceDefault); color: var(--slateSurfaceWhite); }
+.fb-edge-add { position: absolute; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin: -11px 0 0 -11px; padding: 0; border: 1px solid var(--slateBorderDefault); border-radius: 50%; background: var(--slateSurfaceWhite); color: var(--slateIconsSubtle); cursor: pointer; transition: transform 0.12s, background 0.12s; }
+.fb-edge-add:hover, .fb-edge-add.is-open { transform: scale(1.15); border-color: var(--primarySurfaceDefault); background: var(--primarySurfaceDefault); color: var(--slateSurfaceWhite); }
 
 .fb-ghost { position: absolute; display: inline-flex; align-items: center; gap: 6px; height: 32px; transform: translate(-50%, -50%); padding: 0 12px 0 10px; border: 1.5px dashed var(--slateBorderDark); border-radius: 999px; background: var(--slateSurfaceWhite); font: var(--fontWeightMedium) 13px/18px var(--fontFamily); color: var(--slateTextSubtle); white-space: nowrap; cursor: pointer; }
 .fb-ghost:hover, .fb-ghost.is-open { border-style: solid; border-color: var(--primarySurfaceDefault); color: var(--primaryTextLabel); background: var(--primarySurfaceSubtle); }
@@ -58,7 +58,7 @@
 
 /* ---------- step cards ---------- */
 .fb-step { position: absolute; box-sizing: border-box; border: 1px solid var(--slateBorderLight); border-radius: 10px; background: var(--slateSurfaceWhite); box-shadow: 0 1px 2px color-mix(in srgb, var(--slateTextTitle) 6%, transparent), 0 4px 12px color-mix(in srgb, var(--slateTextTitle) 5%, transparent); cursor: pointer; transition: box-shadow 0.15s, border-color 0.15s, opacity 0.2s; }
-.fb-step:hover { border-color: var(--slateBorderDefault); }
+.fb-step:hover { border-color: var(--slateSurfaceSubtle300); }
 .fb-step.is-selected { border-color: var(--primarySurfaceDefault); box-shadow: 0 0 0 3px var(--primaryBorderLighter), 0 6px 18px color-mix(in srgb, var(--slateTextTitle) 10%, transparent); }
 .show-errors .fb-step.has-error { border-color: var(--errorBorderDefault); box-shadow: 0 0 0 3px var(--errorSurfaceDefault); }
 .fb-step.is-active { border-color: var(--primarySurfaceDefault); box-shadow: 0 0 0 4px var(--primaryBorderLighter); }
@@ -69,7 +69,6 @@
 .fb-step__head:last-child, .fb-step__head:has(+ .fb-step__body:empty) { border-bottom: 0; }
 .fb-step__titles { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .fb-step__kind { font: var(--fontWeightMedium) 12px/18px var(--fontFamily); color: var(--tone-fg); letter-spacing: 0.01em; }
-.fb-step--start .fb-step__kind { color: var(--slateTextCaption); font-weight: var(--fontWeightRegular); }
 .fb-step__title { font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateTextTitle); }
 .fb-step__badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 999px; background: var(--errorSurfaceDark); color: var(--slateSurfaceWhite); font: var(--fontWeightMedium) 12px/18px var(--fontFamily); }
 .fb-step__warn { display: inline-flex; color: var(--warningTextBody); }
@@ -271,13 +270,17 @@
 
 /* ---------- Buttons block (Figma 22:40), spacing from the HOT tokens ---------- */
 /* Every block (Figma 37:1207 / 37:1364 / 37:1232) — header: 40px tall, 12px padding, a bare 14px icon 4px from the 13/19 title, no divider */
-.fb-step:not(.fb-step--start) { border-color: var(--slateSurfaceSubtle200); box-shadow: none; }
-.fb-step:not(.fb-step--start) .fb-step__head { box-sizing: border-box; height: 40px; gap: var(--spacing1); padding: var(--spacing3); border-bottom: 0; }
-.fb-step:not(.fb-step--start) .fb-chip { width: auto; height: auto; border-radius: 0; background: none; color: var(--slateTextBody); }
-.fb-step:not(.fb-step--start) .fb-step__kind { font: var(--fontWeightMedium) 13px/19px var(--fontFamily); letter-spacing: 0; color: var(--slateTextBody); }
+.fb-step { border-color: var(--slateSurfaceSubtle200); box-shadow: none; }
+/* Hover: a 4px blue ring outside the card at 10% (selected and running steps keep their own ring) */
+.fb-step:hover:not(.is-selected):not(.is-active) { box-shadow: 0 0 0 4px color-mix(in srgb, var(--primarySurfaceDefault) 10%, transparent); }
+.fb-step .fb-step__head { box-sizing: border-box; height: 40px; gap: var(--spacing1); padding: var(--spacing3); border-bottom: 0; }
+.fb-step .fb-chip { width: auto; height: auto; border-radius: 0; background: none; color: var(--slateTextBody); }
+.fb-step .fb-step__kind { font: var(--fontWeightMedium) 13px/19px var(--fontFamily); letter-spacing: 0; color: var(--slateTextBody); }
 /* Body: 4px under the header, 12px on the sides and below; bubble 8×10, radius 6, 13/19 */
-.fb-step:not(.fb-step--start) .fb-step__body { padding: var(--spacing1) var(--spacing3) var(--spacing3); }
+.fb-step .fb-step__body { padding: var(--spacing1) var(--spacing3) var(--spacing3); }
 .fb-step .fb-bubble { padding: var(--spacing2) var(--spacing25); border-radius: var(--radius6); background: var(--slateSurfaceSubtle100Hover); font: var(--fontWeightRegular) 13px/19px var(--fontFamily); color: var(--slateTextBody); }
+/* Trigger (Figma 46:415): what starts the flow, in an outlined box, 14/20 medium */
+.fb-trigger { box-sizing: border-box; width: 100%; padding: var(--spacing2) var(--spacing25); border: 1px solid var(--slateSurfaceSubtle200); border-radius: var(--radius6); font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateTextBody); }
 /* Footer: "Reply saved to" and the field as a chip, 12px under the options (no rule) */
 .fb-step__saved { display: flex; align-items: center; gap: var(--spacing15); padding: 0 var(--spacing3) var(--spacing3); font: var(--fontWeightRegular) 12px/18px var(--fontFamily); color: var(--slateTextSubtle); }
 .fb-field-chip { display: inline-flex; align-items: center; gap: var(--spacing1); min-width: 0; padding: var(--spacing1); border: 1px solid var(--slateSurfaceSubtle200); border-radius: var(--radius6); background: var(--slateSurfaceSubtle); font: var(--fontWeightRegular) 12px/15px var(--fontFamily); color: var(--slateTextBody); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

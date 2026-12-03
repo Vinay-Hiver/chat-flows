@@ -406,11 +406,17 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
     return (
       <div ref={ref} className={cls} style={{ left: s.x, top: s.y, width: NODE_W }} onPointerDown={onPointerDown}>
         <div className="fb-step__head">
-          <span className="fb-chip"><Icon name="chatinbox" size={14} /></span>
-          <span className="fb-step__titles"><span className="fb-step__title">User opens chat</span><span className="fb-step__kind">After the pre-chat form</span></span>
+          <span className="fb-chip"><Icon name="play" size={14} /></span>
+          <span className="fb-step__titles"><span className="fb-step__kind">Trigger</span></span>
           {errors > 0 && <span className="fb-step__badge">{errors}</span>}
         </div>
-        <div className="fb-ports">{s.outs.map((o) => <div key={o.id} data-out={o.id} className={`fb-port${o.to ? '' : ' is-empty'}`}><span className="fb-port__label">Start the flow</span><span className="fb-port__dot" onPointerDown={onPortDown ? (e) => onPortDown(e, o.id) : undefined} title="Drag onto a step to connect" /></div>)}</div>
+        {/* Trigger (Figma 46:415): the box is the output, its connector on the card edge beside it, like Message */}
+        <div className="fb-step__body">
+          <div className={`fb-msg-out${s.outs[0]?.to ? '' : ' is-empty'}`} data-out={s.outs[0]?.id}>
+            <div className="fb-trigger">The chat is opened</div>
+            {s.outs[0] && <span className="fb-port__dot" onPointerDown={onPortDown ? (e) => onPortDown(e, s.outs[0].id) : undefined} title="Drag onto a step to connect" />}
+          </div>
+        </div>
       </div>
     )
   }

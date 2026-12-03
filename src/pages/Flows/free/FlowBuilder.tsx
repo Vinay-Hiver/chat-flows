@@ -13,7 +13,6 @@ import { FlowCanvas } from './FlowCanvas'
 import type { AddTarget, CanvasApi, Measure, TestTrace } from './FlowCanvas'
 import { Inspector } from '../Inspector'
 import { TestWidget } from '../TestPanel'
-import { LayoutSwitch } from '../FlowBuilder'
 import type { FlowsVariant } from '../FlowsPage'
 import { COL, MIN_CARD_GAP, autoLayout, cardBox, collides, connect, copyStep, detachStep, isEnding, newStep, removalCount, removeStep, sameGraph, stepById, stepMeta, stepTitle, subtree, updateStep, validate } from '../model'
 import type { Flow, Graph, Step, StepType } from '../model'
@@ -33,7 +32,7 @@ type Props = {
   onLayout: (l: FlowsVariant) => void
 }
 
-export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, onLayout, switched }: Props & { switched?: boolean }) {
+export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, switched }: Props & { switched?: boolean }) {
   // `switched`: opened from the tree's switch, so step positions are stale and get laid out again.
   const [graph, setGraph] = useState<Graph>(flow.draft)
   const [name, setName] = useState(flow.name)
@@ -215,7 +214,6 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
         </div>
         <span className="fb-top__autosave"><Icon name="tick" size={14} />Draft kept automatically</span>
 
-        <LayoutSwitch value={layout} onChange={onLayout} />
         <div className="fb-top__actions">
           {showErrors && errors.length > 0 && (
             <button type="button" className={`fb-health is-bad${panel === 'issues' ? ' is-open' : ''}`} onClick={() => setPanel((p) => (p === 'issues' ? null : 'issues'))}>

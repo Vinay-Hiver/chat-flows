@@ -1,0 +1,25 @@
+/* Analytics › Chat flows. Layout and theme come from AnalyticsPage.css (chat-nps); these are the extras. */
+
+/* Filters under the title */
+.fa-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: -24px; }
+.fa-filters__label { font: var(--fontWeightRegular) 14px/20px var(--fontFamily); color: var(--slateTextSubtle); }
+.fa-filters .ap-select--full, .fa-filters .ap-select--full .hot-btn { width: auto; min-width: 180px; }
+
+/* Summary cards hold an icon in the face, and aren't clickable */
+.fa-card { cursor: default; }
+.fa-card:hover { box-shadow: 0 1px 3px color-mix(in srgb, var(--slateTextTitle) 8%, transparent); }
+.fa-card .ap-card__face { color: var(--slateTextTitle); }
+.fa-card.ap-card--promoter .ap-card__face { color: var(--successTextBody); }
+.fa-card.ap-card--passive .ap-card__face { color: var(--indigoTextBody); }
+.fa-card.ap-card--detractor .ap-card__face { color: var(--slateSurfaceWhite); }
+
+/* Step and branch cells */
+.fa-step { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.fa-step__icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; background: var(--slateSurfaceSubtle); color: var(--slateTextBody); }
+.fa-step__text { display: flex; flex-direction: column; min-width: 0; }
+.fa-step__title { font: var(--fontWeightRegular) 14px/20px var(--fontFamily); color: var(--slateTextTitle); }
+.fa-step__sub { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--fontWeightRegular) 12px/18px var(--fontFamily); color: var(--slateTextSubtle); }
+
+/* "Chat flow:" label before the flow picker */
+.fa-flowpick { display: inline-flex; align-items: center; gap: 4px; }
+.fa-flowpick__label { font: var(--fontWeightRegular) 14px/20px var(--fontFamily); color: var(--slateTextSubtle); }

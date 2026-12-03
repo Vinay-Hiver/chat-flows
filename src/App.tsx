@@ -1,5 +1,5 @@
 // Opens on Admin Panel > Shared Inbox > Chat-Support > Flows (Product Spec: Chat Flows in Omni); the builder's
-// Tree / Free switch changes the layout. The Main nav switches between Conversations, Customers, Analytics and the Admin Panel.
+// free canvas. The Main nav switches between Conversations, Customers, Analytics and the Admin Panel.
 // Chat NPS (Product Spec: NPS style chat CSAT): Admin › Chat-Support › CSAT sets the question; answers show in Conversations
 // (thread and the NPS section of the right panel), Customers (Accounts, Contacts, an account) and Analytics › NPS.
 // /chat-interaction is the visitor's side: an empty page with the launcher and the full chat flow.

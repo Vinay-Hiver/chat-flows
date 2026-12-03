@@ -382,10 +382,11 @@ function StepCard({ step: s, x, y, selected, errors, warning, active, visited, d
     return (
       <div ref={ref} data-step={s.id} className={cls} style={{ left: x, top: y, width: NODE_W }}>
         <div className="fb-step__head">
-          <span className="fb-chip"><Icon name="chatinbox" size={14} /></span>
-          <span className="fb-step__titles"><span className="fb-step__title">User opens chat</span><span className="fb-step__kind">After the pre-chat form</span></span>
+          <span className="fb-chip"><Icon name="play" size={14} /></span>
+          <span className="fb-step__titles"><span className="fb-step__kind">Trigger</span></span>
           {badge}
         </div>
+        <div className="fb-step__body"><div className="fb-trigger">The chat is opened</div></div>
       </div>
     )
   }
