@@ -91,6 +91,8 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onDup
               </RadioGroup>
             </Section>
             <AgentPicker multi={step.data.mode !== 'one'} value={step.data.agents ?? []} onChange={(ids) => setData({ agents: ids })} />
+            {/* PRD §7: assignment respects the inbox's per-agent limit */}
+            <p className="fb-help">Agents at their chat limit are skipped. Limits are set in Chat-Support › Auto Assignment.</p>
           </>
         )}
 
@@ -104,6 +106,7 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onDup
               </RadioGroup>
             </Section>
             {step.data.mode !== 'unassigned' && <AgentPicker multi={step.data.mode !== 'one'} value={step.data.agents ?? []} onChange={(ids) => setData({ agents: ids })} />}
+            {step.data.mode !== 'unassigned' && <p className="fb-help">Agents at their chat limit are skipped. Limits are set in Chat-Support › Auto Assignment.</p>}
           </>
         )}
 

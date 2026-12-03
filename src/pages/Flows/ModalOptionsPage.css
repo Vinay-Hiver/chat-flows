@@ -141,7 +141,7 @@
   font: var(--fontWeightMedium) 11px/16px var(--fontFamily);
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--slateTextCaption);
+  color: var(--slateTextSubtle);
 }
 
 .mc-stack {

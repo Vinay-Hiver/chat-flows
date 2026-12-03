@@ -64,7 +64,7 @@
 .ap-rate strong { font-weight: var(--fontWeightMedium); color: var(--slateTextTitle); }
 .ap-chart { display: flex; flex-direction: column; gap: 8px; padding: 24px 24px 16px; border: 1px solid var(--slateBorderLight); border-radius: 6px; }
 .ap-chart__grid { display: flex; gap: 12px; padding: 4px 0; }
-.ap-chart__ticks { position: relative; flex: none; width: 36px; font: var(--fontWeightRegular) 12px/12px var(--fontFamily); color: var(--slateTextCaption); text-align: right; }
+.ap-chart__ticks { position: relative; flex: none; width: 36px; font: var(--fontWeightRegular) 12px/12px var(--fontFamily); color: var(--slateTextSubtle); text-align: right; }
 .ap-chart__ticks span { position: absolute; right: 0; transform: translateY(-50%); }
 .ap-chart__plot { position: relative; flex: 1; height: 200px; }
 .ap-chart__line { position: absolute; right: 0; left: 0; height: 1px; background: var(--slateBorderLight); }

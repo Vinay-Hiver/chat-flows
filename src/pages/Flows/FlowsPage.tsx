@@ -1,20 +1,17 @@
-// Admin › Shared Inbox › Chat-Support › Flows: the list of chat flows, creating one from a template, and the full-screen builder.
+// Admin › Shared Inbox › Chat-Support › Flows: the list of chat flows, creating one (straight into the builder, as Chat Flow N), and the full-screen builder.
 import { useState } from 'react'
 import { Icon } from '../../icons/Icon'
 import { Button } from '../../components/Button'
-import { Input } from '../../components/Input'
 import { Modal, ModalText } from '../../components/Modal'
 import { Switch } from '../../components/Switch'
 import { Table } from '../../components/Table'
 import { Tag } from '../../components/Tag'
 import { Tooltip } from '../../components/Tooltip'
-import { ListRadio } from '../../components/List'
 import { PageBar } from '../SharedInboxes/SharedInboxesPage'
-import { FlowBuilder } from './FlowBuilder'
 import { FlowBuilder as FreeFlowBuilder } from './free/FlowBuilder'
 import { saveFlowTest } from './flowTest'
-import { customFields, sameGraph, seedFlows, templateGraph, templates, uid, validate } from './model'
-import type { Flow, TemplateId } from './model'
+import { customFields, sameGraph, seedFlows, templateGraph, uid, validate } from './model'
+import type { Flow } from './model'
 import './FlowBuilder.css'
 
 // Kept outside the component so flows survive switching to another settings page and back.
@@ -33,7 +30,6 @@ export function FlowsPage({ variant = 'free' }: { variant?: FlowsVariant }) {
   // Which builder an open flow shows in; the switch in the builder's top bar changes it and keeps the draft.
   const [layout, setLayout] = useState<FlowsVariant>(variant)
   const [switched, setSwitched] = useState(false)
-  const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<Flow | null>(null)
   // Test flow: the chat widget opens in a new tab running the flow that's on (its saved version, as customers get it).
   // The chat syncs with Conversations here.
@@ -46,6 +42,16 @@ export function FlowsPage({ variant = 'free' }: { variant?: FlowsVariant }) {
 
   const patch = (id: string, p: Partial<Flow>) => setFlows((list) => list.map((f) => (f.id === id ? { ...f, ...p } : f)))
   const turnOn = (id: string, on: boolean) => setFlows((list) => list.map((f) => (f.id === id ? { ...f, live: on } : on ? { ...f, live: false } : f)))
+
+  // Create flow: no modal. A blank flow (just the Trigger) opens in the builder as "Chat Flow N"; rename it in the top bar any time.
+  const createFlow = () => {
+    let n = flows.length + 1
+    while (flows.some((f) => f.name === `Chat Flow ${n}`)) n++
+    const f: Flow = { id: uid('f'), name: `Chat Flow ${n}`, draft: templateGraph('blank'), saved: null, live: false, editedAt: today() }
+    setFlows((l) => [...l, f])
+    setLayout('free'); setSwitched(false)
+    setOpenId(f.id)
+  }
 
   const open = flows.find((f) => f.id === openId)
   if (open) {
@@ -69,7 +75,7 @@ export function FlowsPage({ variant = 'free' }: { variant?: FlowsVariant }) {
           {liveFlow
             ? <Button variant="secondary" size="sm" iconLeft={<Icon name="play" size={16} />} onClick={testFlow}>Test flow</Button>
             : <Tooltip content="Turn a flow on to test it" portal><span><Button variant="secondary" size="sm" iconLeft={<Icon name="play" size={16} />} disabled>Test flow</Button></span></Tooltip>}
-          <Button variant="primary" size="sm" iconLeft={<Icon name="add" size={16} />} onClick={() => setCreating(true)}>Create flow</Button>
+          <Button variant="primary" size="sm" iconLeft={<Icon name="add" size={16} />} onClick={createFlow}>Create flow</Button>
         </span>
       )} />
       <div className="fl-body fb-scrollable" style={{ overflowY: 'auto' }}>
@@ -99,16 +105,6 @@ export function FlowsPage({ variant = 'free' }: { variant?: FlowsVariant }) {
         />
       </div>
 
-      {creating && <CreateFlowModal onClose={() => setCreating(false)} onCreate={(name, t) => {
-        const graph = templateGraph(t)
-        const f: Flow = { id: uid('f'), name, draft: graph, saved: null, live: false, editedAt: today() }
-        setFlows((l) => [...l, f])
-        setCreating(false)
-        // New flows open on the free canvas.
-        setLayout('free'); setSwitched(false)
-        setOpenId(f.id)
-      }} />}
-
       {deleting && (
         <div className="fb-scrim"><Modal title="Delete flow?" icon={<Icon name="delete" size={16} />} onClose={() => setDeleting(null)}
           actions={<><Button variant="secondary" size="sm" onClick={() => setDeleting(null)}>Cancel</Button><Button variant="error" size="sm" onClick={() => { setFlows((l) => l.filter((f) => f.id !== deleting.id)); setDeleting(null) }}>Delete</Button></>}>
@@ -116,24 +112,5 @@ export function FlowsPage({ variant = 'free' }: { variant?: FlowsVariant }) {
         </Modal></div>
       )}
     </div>
-  )
-}
-
-function CreateFlowModal({ onClose, onCreate }: { onClose: () => void; onCreate: (name: string, t: TemplateId) => void }) {
-  const [name, setName] = useState('Reason for contact')
-  const [t, setT] = useState<TemplateId>('reasonAi')
-  return (
-    <div className="fb-scrim"><Modal title="Create a flow" width={500} onClose={onClose}
-      actions={<><Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button><Button variant="primary" size="sm" disabled={!name.trim()} onClick={() => onCreate(name.trim(), t)}>Create and edit</Button></>}>
-      <Input label="Name" fullWidth value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
-      <div className="fl-templates" role="radiogroup" aria-label="Start from">
-        {templates.map((x) => (
-          <button key={x.id} type="button" role="radio" aria-checked={t === x.id} className={`fl-template${t === x.id ? ' is-selected' : ''}`} onClick={() => setT(x.id)}>
-            <ListRadio selected={t === x.id} />
-            <div><b>{x.label}</b><span>{x.description}</span></div>
-          </button>
-        ))}
-      </div>
-    </Modal></div>
   )
 }

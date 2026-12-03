@@ -30,7 +30,7 @@
 .cf-preview p { margin: 0 0 16px; font: var(--fontWeightRegular) 14px/20px var(--fontFamily); color: var(--slateTextBody); }
 .cf-preview__row { display: flex; align-items: center; gap: 16px; font: var(--fontWeightRegular) 14px/20px var(--fontFamily); }
 .cf-preview__name { flex: none; color: var(--slateTextTitle); }
-.cf-preview__ph { color: var(--slateTextCaption); }
+.cf-preview__ph { color: var(--slateTextSubtle); }
 .cf-form-foot, .cf-sheet__foot { display: flex; flex: none; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--slateBorderLight); background: var(--slateSurfaceWhite); }
 
 /* Shared form parts */
