@@ -37,12 +37,14 @@ type Props = {
   apiRef: RefObject<CanvasApi | null>
   /** Drag from a port's dot onto a step to link them; drop on empty canvas to unlink (target null). */
   onConnect?: (stepId: string, outId: string, target: string | null) => void
+  /** Lay the steps out afresh (the broom under Fit to view). */
+  onTidy?: () => void
 }
 
 /** Dot spacing on the canvas, in canvas units; dragged cards snap to it. */
 const GRID = 20
 
-export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onAdd, pendingAdd, issues, showErrors, trace, measures, onMeasure, apiRef, onConnect }: Props) {
+export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onAdd, pendingAdd, issues, showErrors, trace, measures, onMeasure, apiRef, onConnect, onTidy }: Props) {
   const wrap = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>({ x: 80, y: 120, k: 1 })
   const viewRef = useRef(view)
@@ -360,7 +362,8 @@ export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onA
         <Tooltip content="Zoom in" placement="right" portal><button type="button" aria-label="Zoom in" onClick={() => apiRef.current?.zoomBy(1.2)}><Icon name="add" size={16} /></button></Tooltip>
         <span className="fb-zoom__pct">{Math.round(view.k * 100)}%</span>
         <Tooltip content="Zoom out" placement="right" portal><button type="button" aria-label="Zoom out" onClick={() => apiRef.current?.zoomBy(1 / 1.2)}><span className="fb-zoom__minus" /></button></Tooltip>
-        <Tooltip content="Fit the whole flow" placement="right" portal><button type="button" aria-label="Fit to screen" onClick={fit}><Icon name="expand" size={16} /></button></Tooltip>
+        <Tooltip content="Fit to view" placement="right" portal><button type="button" aria-label="Fit to view" onClick={fit}><Icon name="expand" size={16} /></button></Tooltip>
+        {onTidy && <Tooltip content="Tidy up the layout" placement="right" portal><button type="button" aria-label="Tidy up layout" onClick={onTidy}><Icon name="broom" size={16} /></button></Tooltip>}
       </div>
     </div>
   )
@@ -428,7 +431,7 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
       <div className="fb-step__head">
         <span className="fb-chip"><Icon name={meta.icon} size={14} /></span>
         <span className="fb-step__titles"><span className="fb-step__kind">{meta.cardLabel ?? meta.label}</span></span>
-        {unlinked && <span className="fb-step__unlinked">Not connected</span>}
+        {unlinked && <Tooltip content="Not connected" portal><span className="fb-step__unlinked" aria-label="Not connected"><Icon name="alerttriangle" size={14} /></span></Tooltip>}
         {errors > 0 ? (
           <Tooltip content={`${errors} ${errors === 1 ? 'thing needs' : 'things need'} fixing`} portal><span className="fb-step__badge">{errors}</span></Tooltip>
         ) : warning ? <Tooltip content="Check the saved field" portal><span className="fb-step__warn"><Icon name="alerttriangle" size={14} /></span></Tooltip> : null}
@@ -483,7 +486,8 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
           ))}
         </div>
       )}
-      {meta.ending && <div className="fb-step__end"><Icon name="tick" size={14} />Ends this branch</div>}
+      {/* Who has the chat once the flow stops: only End chat closes it */}
+      {meta.ending && <div className="fb-step__end">{s.type === 'end' ? 'Chat closes' : s.type === 'aiAgent' ? 'AI agent takes over' : 'Agent takes over'}</div>}
       {/* Buttons (Figma 22:40): where the reply is saved sits in its own footer, after the options */}
       {field && (s.type === 'buttons' || s.type === 'question') && (
         <div className="fb-step__saved"><span className="fb-step__saved-label">Reply saved to</span><span className="fb-field-chip" title={field.label}><Icon name={fieldTypeIcon[field.type]} size={14} /><span className="fb-field-chip__label">{field.label}</span></span></div>

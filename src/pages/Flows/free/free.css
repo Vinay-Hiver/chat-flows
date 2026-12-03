@@ -34,7 +34,7 @@
 /* A step nothing leads to yet */
 .fb-free .fb-step.is-unlinked { border-style: dashed; border-color: var(--slateBorderDark); }
 .fb-free .fb-step.is-unlinked .fb-step__in { background: var(--slateSurfaceWhite); box-shadow: inset 0 0 0 1.5px var(--slateBorderDark); }
-.fb-free .fb-step__unlinked { margin-left: auto; padding: 0 6px; border-radius: 4px; background: var(--slateSurfaceSubtle200); font: var(--fontWeightMedium) 11px/18px var(--fontFamily); color: var(--slateTextSubtle); white-space: nowrap; }
+.fb-free .fb-step__unlinked { display: inline-flex; margin-left: auto; color: var(--errorTextBody); }
 
 /* ---------- Buttons block outputs (Figma 22:40) ---------- */
 /* Options: 12px padding (right edge via the label's margin), 12px apart, 2px after the message section */

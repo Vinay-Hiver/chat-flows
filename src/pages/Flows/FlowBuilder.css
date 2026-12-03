@@ -59,7 +59,7 @@
 /* ---------- step cards ---------- */
 .fb-step { position: absolute; box-sizing: border-box; border: 1px solid var(--slateBorderLight); border-radius: 10px; background: var(--slateSurfaceWhite); box-shadow: 0 1px 2px color-mix(in srgb, var(--slateTextTitle) 6%, transparent), 0 4px 12px color-mix(in srgb, var(--slateTextTitle) 5%, transparent); cursor: pointer; transition: box-shadow 0.15s, border-color 0.15s, opacity 0.2s; }
 .fb-step:hover { border-color: var(--slateSurfaceSubtle300); }
-.fb-step.is-selected { border-color: var(--primarySurfaceDefault); box-shadow: 0 0 0 3px var(--primaryBorderLighter), 0 6px 18px color-mix(in srgb, var(--slateTextTitle) 10%, transparent); }
+.fb-step.is-selected { border-color: var(--primarySurfaceDefault); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primaryBorderLighter) 50%, transparent), 0 6px 18px color-mix(in srgb, var(--slateTextTitle) 10%, transparent); }
 .show-errors .fb-step.has-error { border-color: var(--errorBorderDefault); box-shadow: 0 0 0 3px var(--errorSurfaceDefault); }
 .fb-step.is-active { border-color: var(--primarySurfaceDefault); box-shadow: 0 0 0 4px var(--primaryBorderLighter); }
 .fb-step.is-visited:not(.is-active) { border-color: var(--primaryBorderLighter); }
@@ -152,7 +152,12 @@
 .fb-issue.is-warning { background: var(--warningSurfaceSubtle); color: var(--warningTextTitle); }
 
 .fb-issue-card { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 12px; border: 1px solid var(--slateBorderLight); border-radius: 10px; background: var(--slateSurfaceWhite); text-align: left; font-family: var(--fontFamily); cursor: pointer; }
-.fb-issue-card:hover { border-color: var(--primaryBorderDefault); background: var(--primarySurfaceSubtle); }
+/* Issues panel: 12px between cards */
+.fb-panel__body.fb-issues-list { gap: var(--spacing3); }
+.fb-issue-card:hover { background: var(--slateSurfaceSubtle100Hover); }
+/* The block's own icon, as on its canvas card: bare, 14px, slate */
+.fb-issue-card > svg:last-child { align-self: center; margin-top: 0; }
+.fb-issue-card__icon { display: inline-flex; flex: none; margin-top: 3px; color: var(--slateTextBody); }
 .fb-issue-card > svg { margin-top: 4px; color: var(--slateIconsSubtle); flex: none; }
 .fb-issue-card__body { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
 .fb-issue-card__title { font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateTextTitle); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -271,14 +276,16 @@
 /* ---------- Buttons block (Figma 22:40), spacing from the HOT tokens ---------- */
 /* Every block (Figma 37:1207 / 37:1364 / 37:1232) — header: 40px tall, 12px padding, a bare 14px icon 4px from the 13/19 title, no divider */
 .fb-step { border-color: var(--slateSurfaceSubtle200); box-shadow: none; }
-/* Hover: a 4px blue ring outside the card at 10% (selected and running steps keep their own ring) */
-.fb-step:hover:not(.is-selected):not(.is-active) { box-shadow: 0 0 0 4px color-mix(in srgb, var(--primarySurfaceDefault) 10%, transparent); }
-.fb-step .fb-step__head { box-sizing: border-box; height: 40px; gap: var(--spacing1); padding: var(--spacing3); border-bottom: 0; }
+/* Hover: a 2px blue ring outside the card at 10% (selected and running steps keep their own ring) */
+.fb-step:hover:not(.is-selected):not(.is-active) { box-shadow: 0 0 0 2px color-mix(in srgb, var(--primarySurfaceDefault) 10%, transparent); }
+.fb-step .fb-step__head { box-sizing: border-box; height: 40px; gap: var(--spacing15); padding: var(--spacing3); border-bottom: 0; }
 .fb-step .fb-chip { width: auto; height: auto; border-radius: 0; background: none; color: var(--slateTextBody); }
 .fb-step .fb-step__kind { font: var(--fontWeightMedium) 13px/19px var(--fontFamily); letter-spacing: 0; color: var(--slateTextBody); }
 /* Body: 4px under the header, 12px on the sides and below; bubble 8×10, radius 6, 13/19 */
 .fb-step .fb-step__body { padding: var(--spacing1) var(--spacing3) var(--spacing3); }
 .fb-step .fb-bubble { padding: var(--spacing2) var(--spacing25); border-radius: var(--radius6); background: var(--slateSurfaceSubtle100Hover); font: var(--fontWeightRegular) 13px/19px var(--fontFamily); color: var(--slateTextBody); }
+/* Placeholder ("Write a message…") until text is added in the side sheet */
+.fb-step .fb-bubble.is-empty { color: var(--slateTextDisabled); }
 /* Trigger (Figma 46:415): what starts the flow, in an outlined box, 14/20 medium */
 .fb-trigger { box-sizing: border-box; width: 100%; padding: var(--spacing2) var(--spacing25); border: 1px solid var(--slateSurfaceSubtle200); border-radius: var(--radius6); font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateTextBody); }
 /* Footer: "Reply saved to" and the field as a chip, 12px under the options (no rule) */
@@ -391,7 +398,7 @@
 .fb-cond__pair .fb-select, .fb-cond__pair .hot-field { min-width: 0; width: 100%; }
 
 /* Card text on every block: body/sm (13/19) — medium for checks and the route, regular for descriptive lines.
-   Small supporting lines (Reply saved to, If it hands over, Ends this branch) stay body/xs as in Figma. */
+   Small supporting lines (Reply saved to, If it hands over, Agent takes over) stay body/xs as in Figma. */
 .fb-step .fb-rule, .fb-step .fb-route { font: var(--text-body-sm-medium); }
 .fb-step .fb-line { font: var(--text-body-sm-regular); }
 

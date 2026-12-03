@@ -84,12 +84,14 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, switched 
   }, [])
   const onMeasure = useCallback((id: string, m: Measure) => setMeasures((x) => ({ ...x, [id]: m })), [])
   const select = (id: string | null) => {
+    // The Trigger has nothing to edit, so clicking it opens no side sheet.
+    if (id && stepById(graph, id)?.type === 'start') id = null
     setSelected(id)
     setPicker(null)
     if (id) setPanel('step')
     else setPanel((p) => (p === 'step' ? null : p))
   }
-  const goTo = (id: string) => { setSelected(id); setPanel('step'); api.current?.focus(id) }
+  const goTo = (id: string) => { if (stepById(graph, id)?.type !== 'start') { setSelected(id); setPanel('step') } api.current?.focus(id) }
 
   const addStep = (type: StepType | 'paste', t: AddTarget) => {
     const parent = stepById(graph, t.stepId)
@@ -218,10 +220,9 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, switched 
           {showErrors && errors.length > 0 && (
             <button type="button" className={`fb-health is-bad${panel === 'issues' ? ' is-open' : ''}`} onClick={() => setPanel((p) => (p === 'issues' ? null : 'issues'))}>
               <Icon name="erroricon" size={16} />
-              {errors.length} to fix
+              {errors.length} {errors.length === 1 ? 'error' : 'errors'}
             </button>
           )}
-          <Tooltip content="Tidy up the layout" placement="bottom" portal><Button variant="ghost" size="sm" iconOnly aria-label="Tidy up layout" onClick={tidy}><Icon name="broom" size={16} /></Button></Tooltip>
           <Button variant="secondary" size="sm" iconLeft={<Icon name={test ? "close" : "play"} size={16} />} onClick={() => (test ? closeTest() : startTest(null))}>{test ? 'Stop test' : 'Test flow'}</Button>
           <Button variant="primary" size="sm" onClick={save} disabled={!dirty && !!flow.saved}>Save flow</Button>
         </div>
@@ -230,7 +231,7 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, switched 
       <div className="fb-main">
         <div className="fb-stage">
           <FlowCanvas
-            graph={graph} selectedId={selected} onSelect={select}
+            graph={graph} selectedId={selected} onSelect={select} onTidy={tidy}
             onMove={(id, x, y) => setGraph((g) => updateStep(g, id, (s) => ({ ...s, x, y })))}
             onAdd={(target, at) => setPicker({ target, at })} pendingAdd={picker?.target}
             issues={shownIssues} showErrors={showErrors} trace={test ? trace : undefined}
@@ -280,12 +281,14 @@ function IssuesPanel({ graph, issues, onGoTo, onClose }: { graph: Graph; issues:
   const errors = issues.filter((i) => i.severity === 'error').length
   return (
     <aside className="fb-panel" aria-label="Issues">
-      <header className="fb-panel__head">
-        <span className={`fb-chip ${errors ? 'tone-pastelRed' : 'tone-pastelGreen'}`}><Icon name={errors ? 'erroricon' : 'rightwithcircle'} size={16} /></span>
-        <div className="fb-panel__titles"><h2>{errors ? `${errors} to fix before saving` : 'Ready to save'}</h2><p>Every path must end in an AI agent, Assign or End chat step.</p></div>
-        <Button variant="ghost" size="sm" iconOnly aria-label="Close" onClick={onClose}><Icon name="close" size={16} /></Button>
+      {/* Same header as the step side sheet: grey bar, title, Close */}
+      <header className="fb-panel__head fb-panel__head--edit">
+        <h2 className="fb-panel__title">{errors ? 'Needs your attention' : 'Ready to save'}</h2>
+        <div className="fb-panel__actions">
+          <Tooltip content="Close" placement="top" portal><Button variant="ghost" size="sm" iconOnly aria-label="Close" onClick={onClose}><Icon name="close" size={16} /></Button></Tooltip>
+        </div>
       </header>
-      <div className="fb-panel__body fb-scrollable">
+      <div className="fb-panel__body fb-scrollable fb-issues-list">
         {issues.length === 0 && <p className="fb-help">Nothing to fix. Every button and branch leads to an ending. Test the flow, then save it.</p>}
         {[...byStep.entries()].map(([id, list]) => {
           const s = stepById(graph, id) as Step
@@ -293,7 +296,7 @@ function IssuesPanel({ graph, issues, onGoTo, onClose }: { graph: Graph; issues:
           const meta = stepMeta[s.type]
           return (
             <button key={id} type="button" className="fb-issue-card" onClick={() => onGoTo(id)}>
-              <span className={`fb-chip tone-${meta.tone}`}><Icon name={meta.icon} size={14} /></span>
+              <span className="fb-issue-card__icon"><Icon name={meta.icon} size={14} /></span>
               <span className="fb-issue-card__body">
                 <span className="fb-issue-card__title">{meta.label} · {stepTitle(s)}</span>
                 {list.map((i, n) => <span key={n} className={`fb-issue-card__msg is-${i.severity}`}>{i.message}</span>)}

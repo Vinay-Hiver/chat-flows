@@ -161,7 +161,7 @@ export const stepMeta: Record<StepType, StepMeta> = {
   condition: { label: 'Condition', icon: 'filter', tone: 'pastelOrange', description: 'Branch on plan, MRR or another field', group: 'logic' },
   aiAgent: { label: 'AI agent', cardLabel: 'Assign to AI Agent', icon: 'aiagent', tone: 'pastelYellow', description: 'Let the AI agent answer, with the answers as context', ending: true, group: 'end' },
   assign: { label: 'Assign', cardLabel: 'Assign to Agent', icon: 'assigned', tone: 'pastelGreen', description: 'Send the chat to one agent or a round robin', ending: true, group: 'end' },
-  end: { label: 'End chat', icon: 'closedstatus', tone: 'pastelRed', description: 'Close the chat with an optional message', ending: true, group: 'end' },
+  end: { label: 'End chat', icon: 'tick', tone: 'pastelRed', description: 'Close the chat with an optional message', ending: true, group: 'end' },
 }
 export const isEnding = (t: StepType) => !!stepMeta[t].ending
 
@@ -391,7 +391,7 @@ export function validate(g: Graph): Issue[] {
   const issues: Issue[] = []
   const linked = reachable(g)
   for (const s of g.steps) {
-    if (s.type !== 'start' && !linked.has(s.id)) issues.push({ stepId: s.id, severity: 'error', message: 'This step isn’t connected to the flow. Connect it or delete it.' })
+    if (s.type !== 'start' && !linked.has(s.id)) issues.push({ stepId: s.id, severity: 'error', message: 'This step isn’t connected to the flow.' })
     for (const [n, o] of s.outs.entries()) {
       if (!o.to) {
         const what = s.type === 'buttons' ? (o.fallback ? 'The “Anything else” branch' : `The “${buttonLabel(s, o)}” button`) : s.type === 'condition' ? `The “${conditionOutName(s, n)}” branch` : s.type === 'start' ? 'The flow' : 'This step'
