@@ -46,7 +46,8 @@ const fieldListeners = new Set<() => void>()
 const fieldsChanged = () => { fieldsVersion++; fieldListeners.forEach((l) => l()) }
 export function addCustomField(f: Omit<CustomField, 'id'>): CustomField {
   const field: CustomField = { ...f, id: uid('cf'), enabled: true }
-  customFields.push(field)
+  // Newest first: a field added on the fly sits at the top of every list.
+  customFields.unshift(field)
   fieldsChanged()
   return field
 }
