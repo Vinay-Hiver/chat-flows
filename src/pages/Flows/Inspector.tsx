@@ -317,7 +317,7 @@ function SaveToField({ value, types, onChange }: { value?: string; types: ('drop
   const list = activeFields().filter((c) => types.includes(c.type) || c.id === value)
   const open = () => setCreating(anchor.current?.closest<HTMLElement>('.fb-panel') ?? document.body)
   return (
-    <Section label="Save the answer to">
+    <Section label="Save the answer to a custom field">
       <SelectField
         placeholder="Don’t save" value={value ?? 'none'}
         options={[
