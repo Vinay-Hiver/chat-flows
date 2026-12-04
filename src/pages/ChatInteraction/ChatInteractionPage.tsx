@@ -384,8 +384,8 @@ export function ChatInteractionPage() {
   // The send button stops a reply while the agent is typing (state 7).
   const stopReply = () => { stopTimers(); setTyping(false); if (step.current === 'resolved') step.current = 'ask' }
 
-  // A Buttons step with typing turned off: the visitor can only tap.
-  const noTyping = !!flowWait && flowWait.type === 'buttons' && graph ? stepById(graph, flowWait.stepId)?.data.allowTyping === false : false
+  // While options are on screen the user can only tap one.
+  const noTyping = items.some((it) => it.kind === 'msg' && !!it.choices && !it.picked)
   const onComposerKey = (e: KeyboardEvent<HTMLTextAreaElement>) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }
 
   const toggle = () => {

@@ -5,7 +5,6 @@ import { Icon } from '../../icons/Icon'
 import { Button } from '../../components/Button'
 import { Input } from '../../components/Input'
 import { Textarea } from '../../components/Textarea'
-import { Switch } from '../../components/Switch'
 import { Tabs } from '../../components/Tabs'
 import { Popover } from '../../components/Popover'
 import { Dropdown } from '../../components/Dropdown'
@@ -145,7 +144,6 @@ function ButtonsEditor({ step, onChange, onRemoveOut, setData }: { step: Step; o
     // Keep typing in the new button's own field.
     requestAnimationFrame(() => { const el = document.querySelector<HTMLInputElement>(`[data-option="${id}"] input`); el?.focus(); el?.setSelectionRange(el.value.length, el.value.length) })
   }
-  const typing = step.data.allowTyping !== false
   // The empty row only animates when it appears after typing, not when the panel first opens.
   const firstEmptyKey = useRef(`new-${opts.length}`)
   // Drag a card by its handle to reorder (dnd-kit); the canvas and the widget follow the new order. "Anything else" stays last.
@@ -191,16 +189,6 @@ function ButtonsEditor({ step, onChange, onRemoveOut, setData }: { step: Step; o
               <Input fullWidth value="" placeholder="Enter a value here" maxLength={40} suffix={<span className="fb-opt-suffix"><span className="fb-opt-suffix__count">0/40</span></span>} aria-label="New button" onChange={(e) => { if (e.target.value.trim()) add(e.target.value) }} />
             </div>
           )}
-        </div>
-      </Section>
-      {/* Typing: a settings row (label left, switch right). Replies that match no button follow the PRD: the buttons are
-          shown once more, then the chat goes to the unassigned queue. */}
-      <Section label="Free-text replies">
-        <div className="fb-setting">
-          <label className="fb-setting__row">
-            <span className="fb-setting__text">Let users type<span>Users can type a reply instead of tapping a button</span></span>
-            <Switch checked={typing} onChange={(e) => setData({ allowTyping: e.target.checked })} aria-label="Let users type" />
-          </label>
         </div>
       </Section>
       <SaveToField value={step.data.saveTo} types={['text', 'dropdown']} onChange={(saveTo) => setData({ saveTo })} />

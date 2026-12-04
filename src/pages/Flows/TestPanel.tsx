@@ -318,9 +318,8 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
     }
   })
 
-  // A Buttons step can turn typing off: then the visitor can only tap.
-  const waitStep = waiting ? stepById(graph, waiting.stepId) : undefined
-  const canType = !!waiting && !(waiting.type === 'buttons' && waitStep?.data.allowTyping === false)
+  // While options are on screen the user can only tap one.
+  const canType = !!waiting && !items.some((it) => it.kind === 'choices' && !it.picked)
   const stuck = items.find((it): it is Extract<Item, { kind: 'stuck' }> => it.kind === 'stuck')
 
   return (

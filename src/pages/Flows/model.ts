@@ -125,7 +125,6 @@ export type StepData = {
   /** Buttons: the button that also takes typed replies matching no button (none: show the buttons again, PRD §8). */
   catchAll?: string
   /** Buttons: whether the visitor may type instead of tapping (default yes, as in the PRD). Off: buttons only. */
-  allowTyping?: boolean
   /** Assign, and the AI agent's handover. */
   mode?: RouteMode
   agents?: string[]
