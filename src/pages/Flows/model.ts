@@ -4,10 +4,13 @@
 import { useSyncExternalStore } from 'react'
 import type { IconName } from '../../icons/iconData'
 import type { AvatarColor } from '../../components/Avatar/Avatar'
+import { ACCOUNT_FIELDS, CONTACT_FIELDS } from '../Customers/customerFields'
+import type { CustomerField } from '../Customers/customerFields'
 
 // ---------- Custom fields of the Chat-Support inbox ----------
 
-export type FieldType = 'dropdown' | 'text' | 'number' | 'date'
+/** `url` and `yesno` exist only on Contact and Account fields. */
+export type FieldType = 'dropdown' | 'text' | 'number' | 'date' | 'url' | 'yesno'
 export type CustomField = {
   id: string; label: string; type: FieldType; options?: string[]; /** Where Omni keeps it. */ scope: 'Contact' | 'Chat'
   description?: string
@@ -21,6 +24,8 @@ export type CustomField = {
   availability?: { ticketsOnly: boolean; ticketForms: boolean; webForms: boolean }
   /** Made from a Buttons step's buttons: its options follow that step's labels. */
   sourceStep?: string
+  /** A Contact or Account field from Customers: flows only read it (conditions), never save into it. */
+  level?: 'contact' | 'account'
 }
 
 /** The custom fields saved on the Chat-Support inbox. Conditions read them; Buttons and Question steps can save answers into them. */
@@ -34,7 +39,29 @@ export const customFields: CustomField[] = [
   { id: 'country', label: 'Country', type: 'dropdown', options: ['India', 'United States'], scope: 'Contact' },
   { id: 'reason', label: 'Reason for contact', type: 'dropdown', options: ['Billing', 'Refund', 'Existing project', 'New installation', 'Something else'], scope: 'Chat' },
 ]
-export const fieldById = (id?: string) => customFields.find((f) => f.id === id)
+/**
+ * Contact and Account fields (Customers › Manage fields), read-only in flows: conditions can branch on them, but
+ * "Save the answer to a custom field" never lists them. Their ids are "contact.role", "account.plan" and so on.
+ * Built-in identity fields (name, email, phone, account, domain) aren't offered.
+ */
+const toFlowField = (level: 'contact' | 'account') => (f: CustomerField): CustomField => ({
+  id: `${level}.${f.id}`, label: f.label, level, scope: 'Contact',
+  type: f.type === 'Number' ? 'number' : f.type === 'Date' ? 'date' : f.type === 'Dropdown' ? 'dropdown' : f.type === 'Yes or No' ? 'yesno' : f.type === 'URL' ? 'url' : 'text',
+  options: f.type === 'Yes or No' ? ['Yes', 'No'] : f.options,
+})
+export const customerFields: CustomField[] = [
+  ...CONTACT_FIELDS.filter((f) => !f.system).map(toFlowField('contact')),
+  ...ACCOUNT_FIELDS.filter((f) => !f.system).map(toFlowField('account')),
+]
+export const fieldById = (id?: string) => customFields.find((f) => f.id === id) ?? customerFields.find((f) => f.id === id)
+/** Everything a condition can check, in one flat list sorted A to Z. Same names: the conversation field, then Contact, then Account. */
+const LEVEL_ORDER = { none: 0, contact: 1, account: 2 }
+export const conditionFields = () => [...customFields.filter((f) => f.enabled !== false), ...customerFields]
+  .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }) || LEVEL_ORDER[a.level ?? 'none'] - LEVEL_ORDER[b.level ?? 'none'])
+/** Another field a condition can check has the same name (say Country on the conversation, the contact and the account). */
+export const hasNamesake = (f: CustomField) => conditionFields().some((o) => o.id !== f.id && o.label.trim().toLowerCase() === f.label.trim().toLowerCase())
+/** A field's name, with "Account" or "Contact" in front only when another field shares its name: "Account Country". */
+export const fieldLabel = (f: CustomField) => (f.level && hasNamesake(f) ? `${f.level === 'account' ? 'Account' : 'Contact'} ${f.label}` : f.label)
 /** Fields that are switched on: the ones conditions and "save the answer" can pick. */
 /** The button a Buttons step sends unmatched typed replies to, if it has one. */
 export const catchAllOut = (s: Step) => s.outs.find((o) => o.id === s.data.catchAll && !o.fallback)
@@ -73,8 +100,8 @@ export function useCustomFields() {
   useSyncExternalStore((l) => { fieldListeners.add(l); return () => fieldListeners.delete(l) }, () => fieldsVersion)
   return customFields
 }
-export const fieldTypeLabel: Record<FieldType, string> = { dropdown: 'Dropdown', text: 'Text', number: 'Number', date: 'Date' }
-export const fieldTypeIcon: Record<FieldType, IconName> = { dropdown: 'dropdownrepresentation', text: 'text', number: 'hashnumber', date: 'calander' }
+export const fieldTypeLabel: Record<FieldType, string> = { dropdown: 'Dropdown', text: 'Text', number: 'Number', date: 'Date', url: 'URL', yesno: 'Yes or No' }
+export const fieldTypeIcon: Record<FieldType, IconName> = { dropdown: 'dropdownrepresentation', text: 'text', number: 'hashnumber', date: 'calander', url: 'link', yesno: 'toggle' }
 
 export type Operator = 'is' | 'isNot' | 'contains' | 'gt' | 'lt' | 'before' | 'after' | 'isSet' | 'isNotSet'
 export const operatorLabel: Record<Operator, string> = {
@@ -85,6 +112,8 @@ export const operatorsFor: Record<FieldType, Operator[]> = {
   text: ['is', 'isNot', 'contains', 'isSet', 'isNotSet'],
   number: ['gt', 'lt', 'is', 'isNot', 'isSet', 'isNotSet'],
   date: ['before', 'after', 'is', 'isSet', 'isNotSet'],
+  url: ['is', 'isNot', 'contains', 'isSet', 'isNotSet'],
+  yesno: ['is', 'isSet', 'isNotSet'],
 }
 export const needsValue = (op?: Operator) => op !== 'isSet' && op !== 'isNotSet'
 
@@ -104,8 +133,10 @@ export const firstName = (id: string) => agentById(id)?.name.split(' ')[0] ?? 'R
 
 // ---------- Steps ----------
 
-export type StepType = 'start' | 'message' | 'buttons' | 'question' | 'condition' | 'aiAgent' | 'assign' | 'end'
+export type StepType = 'start' | 'buttons' | 'question' | 'condition' | 'aiAgent' | 'assign' | 'end'
 export type RouteMode = 'one' | 'roundRobin' | 'unassigned'
+/** The agents picked set the mode: one agent gets every chat, more than one share them round robin. */
+export const routeFor = (ids: string[]): RouteMode => (ids.length === 1 ? 'one' : 'roundRobin')
 
 export type Out = { id: string; label: string; to: string | null; /** The "Anything else" branch of a Buttons step. */ fallback?: boolean }
 
@@ -154,10 +185,9 @@ export type Graph = { steps: Step[] }
 export type StepMeta = { label: string; /** Title on the canvas card when it differs from the short name. */ cardLabel?: string; icon: IconName; /** Pastel family for its colour chip. */ tone: string; description: string; ending?: boolean; group: 'talk' | 'logic' | 'end' }
 export const stepMeta: Record<StepType, StepMeta> = {
   start: { label: 'Start', icon: 'chatinbox', tone: 'primary', description: 'User opens chat', group: 'talk' },
-  message: { label: 'Message', icon: 'chatinbox', tone: 'pastelLightBlue', description: 'Send a message, then carry on', group: 'talk' },
   buttons: { label: 'Buttons', icon: 'bullet', tone: 'pastelViolet', description: 'Offer 2 to 8 choices, each with its own branch', group: 'talk' },
-  question: { label: 'Question', icon: 'help', tone: 'pastelPurple', description: 'Ask for a typed answer and save it', group: 'talk' },
-  condition: { label: 'Condition', icon: 'filter', tone: 'pastelOrange', description: 'Branch on plan, MRR or another field', group: 'logic' },
+  question: { label: 'Question', icon: 'helpcircle', tone: 'pastelPurple', description: 'Ask for a typed answer and save it', group: 'talk' },
+  condition: { label: 'Condition', icon: 'arrowssplit', tone: 'pastelOrange', description: 'Branch on plan, MRR or another field', group: 'logic' },
   aiAgent: { label: 'AI agent', cardLabel: 'Assign to AI Agent', icon: 'aiagent', tone: 'pastelYellow', description: 'Let the AI agent answer, with the answers as context', ending: true, group: 'end' },
   assign: { label: 'Assign', cardLabel: 'Assign to Agent', icon: 'assigned', tone: 'pastelGreen', description: 'Send the chat to one agent or a round robin', ending: true, group: 'end' },
   end: { label: 'End chat', icon: 'tick', tone: 'pastelRed', description: 'Close the chat with an optional message', ending: true, group: 'end' },
@@ -183,12 +213,11 @@ export const buttonLabel = (s: Step, o: Out) => o.label.trim() || `Button ${s.ou
 export function newStep(type: StepType, x = 0, y = 0): Step {
   const base = { id: uid(), type, x, y }
   switch (type) {
-    case 'message': return { ...base, data: { text: '' }, outs: [{ id: uid('o'), label: 'Next', to: null }] }
     case 'question': return { ...base, data: { text: '' }, outs: [{ id: uid('o'), label: 'After the answer', to: null }] }
     case 'buttons': return { ...base, data: { text: 'What can we help you with?' }, outs: [{ id: uid('o'), label: 'Button 1', to: null }, { id: uid('o'), label: 'Button 2', to: null }] }
     case 'condition': return { ...base, data: { op: 'is' }, outs: [{ id: uid('o'), label: 'If', to: null }, { id: uid('o'), label: 'Else', to: null }] }
     case 'aiAgent': return { ...base, data: { mode: 'unassigned', agents: [] }, outs: [] }
-    case 'assign': return { ...base, data: { mode: 'roundRobin', agents: [] }, outs: [] }
+    case 'assign': return { ...base, data: { mode: routeFor(agents.map((a) => a.id)), agents: agents.map((a) => a.id) }, outs: [] }
     case 'end': return { ...base, data: { text: 'Thanks for reaching out. We’ll get back to you by email.' }, outs: [] }
     default: return { ...base, data: {}, outs: [{ id: uid('o'), label: 'Next', to: null }] }
   }
@@ -381,8 +410,8 @@ export type Issue = { stepId: string; outId?: string; severity: 'error' | 'warni
 export const stepTitle = (s: Step) => {
   if (s.type === 'start') return 'Start'
   const t = s.data.text?.trim()
-  if ((s.type === 'message' || s.type === 'buttons' || s.type === 'question') && t) return t.length > 34 ? `${t.slice(0, 32)}…` : t
-  if (s.type === 'condition' && s.data.field) return `If ${fieldById(s.data.field)?.label ?? 'field'}`
+  if ((s.type === 'buttons' || s.type === 'question') && t) return t.length > 34 ? `${t.slice(0, 32)}…` : t
+  if (s.type === 'condition' && s.data.field) return `If ${(() => { const f = fieldById(s.data.field); return f ? fieldLabel(f) : 'field' })()}`
   return stepMeta[s.type].label
 }
 
@@ -398,7 +427,7 @@ export function validate(g: Graph): Issue[] {
       }
     }
     const d = s.data
-    if ((s.type === 'message' || s.type === 'question') && !d.text?.trim()) issues.push({ stepId: s.id, severity: 'error', message: `${stepMeta[s.type].label} text is empty.` })
+    if (s.type === 'question' && !d.text?.trim()) issues.push({ stepId: s.id, severity: 'error', message: `${stepMeta[s.type].label} text is empty.` })
     if (s.type === 'buttons') {
       if (!d.text?.trim()) issues.push({ stepId: s.id, severity: 'error', message: 'The question above the buttons is empty.' })
       const opts = s.outs.filter((o) => !o.fallback)
@@ -418,13 +447,13 @@ export function validate(g: Graph): Issue[] {
           const which = `${where}, condition ${n + 1}: `
           const f = fieldById(r.field)
           if (!f) issues.push({ stepId: s.id, severity: 'error', message: `${which}pick the field it checks.` })
-          else if (needsValue(r.op) && !r.value?.toString().trim()) issues.push({ stepId: s.id, severity: 'error', message: `${which}pick the value ${f.label} is compared with.` })
+          else if (needsValue(r.op) && !r.value?.toString().trim()) issues.push({ stepId: s.id, severity: 'error', message: `${which}pick the value ${fieldLabel(f)} is compared with.` })
         })
       })
     }
     if (s.type === 'assign') {
       const n = (d.agents ?? []).filter(agentById).length
-      if (n === 0) issues.push({ stepId: s.id, severity: 'error', message: d.mode === 'one' ? 'Pick the agent who gets these chats.' : 'Pick the agents in the round robin.' })
+      if (n === 0) issues.push({ stepId: s.id, severity: 'error', message: 'Pick at least one agent.' })
     }
     if (s.type === 'aiAgent' && d.mode !== 'unassigned' && !(d.agents ?? []).some(agentById)) {
       issues.push({ stepId: s.id, severity: 'error', message: 'Pick who gets the chat if the AI agent hands over.' })
@@ -447,7 +476,7 @@ export function describeRule(r: Rule) {
   if (!f) return 'No field picked yet'
   const v = r.value?.trim()
   const val = !needsValue(r.op) ? '' : f.type === 'number' && v ? ` ${Number(v).toLocaleString()}` : v ? ` ${v}` : ' …'
-  return `${f.label} ${operatorLabel[r.op ?? 'is']}${val}`
+  return `${fieldLabel(f)} ${operatorLabel[r.op ?? 'is']}${val}`
 }
 /** The whole condition in one line, rules joined by "and" or "or". */
 export function describeCondition(d: StepData) {
@@ -524,15 +553,12 @@ export function templateGraph(id: TemplateId): Graph {
   if (id === 'blank') return graphFrom(null)
   if (id === 'reasonAi') {
     return graphFrom({
-      type: 'message', data: { text: 'Hi there 👋 Welcome to Install Partners support.' },
-      next: {
-        type: 'buttons', data: { text: 'What can we help you with today?', saveTo: 'reason' },
+      type: 'buttons', data: { text: 'Hi there 👋 Welcome to Install Partners support. What can we help you with today?', saveTo: 'reason' },
         outs: [
           { label: 'Billing', next: { type: 'question', data: { text: 'What’s your account number?', saveTo: 'accountNumber' }, next: { type: 'assign', data: { mode: 'roundRobin', agents: ['meera', 'karan'] } } } },
           { label: 'Existing project', next: { type: 'aiAgent', data: { mode: 'roundRobin', agents: ['priya', 'rahul'] } } },
           { label: 'Something else', next: { type: 'aiAgent', data: { mode: 'unassigned', agents: [] } } },
         ],
-      },
     })
   }
   return graphFrom({
@@ -547,9 +573,7 @@ export function templateGraph(id: TemplateId): Graph {
 /** The flows that already exist on Chat-Support: one live, one draft that isn't finished. */
 export function seedFlows(): Flow[] {
   const live = graphFrom({
-    type: 'message', data: { text: 'Hi there 👋 Thanks for reaching out to Install Partners.' },
-    next: {
-      type: 'buttons', data: { text: 'Who are we talking to?', saveTo: 'customerType' },
+    type: 'buttons', data: { text: 'Hi there 👋 Thanks for reaching out to Install Partners. Who are we talking to?', saveTo: 'customerType' },
       outs: [
         { label: 'Homeowner', next: { type: 'buttons', data: { text: 'What do you need help with?', saveTo: 'reason' }, outs: [
           { label: 'Billing', next: { type: 'assign', data: { mode: 'roundRobin', agents: ['meera', 'karan'] } } },
@@ -564,7 +588,6 @@ export function seedFlows(): Flow[] {
         } } },
         { label: 'Anything else', fallback: true, next: { type: 'aiAgent', data: { mode: 'unassigned', agents: [] } } },
       ],
-    },
   })
   const draft = graphFrom({
     type: 'buttons', data: { text: 'What’s this about?', saveTo: 'reason' },
@@ -580,9 +603,7 @@ export function seedFlows(): Flow[] {
   })
   // Uses only the four fields the real Omni account has: Reason for contact, Account number, Plan and MRR.
   const triage = graphFrom({
-    type: 'message', data: { text: 'Hi there 👋 Thanks for reaching out.' },
-    next: {
-      type: 'buttons', data: { text: 'What do you need help with?', saveTo: 'reason' },
+    type: 'buttons', data: { text: 'Hi there 👋 Thanks for reaching out. What do you need help with?', saveTo: 'reason' },
       outs: [
         { label: 'Billing', next: { type: 'question', data: { text: 'What’s your account number?', saveTo: 'accountNumber' }, next: { type: 'assign', data: { mode: 'roundRobin', agents: ['priya', 'rahul'] } } } },
         { label: 'Refund', next: { type: 'question', data: { text: 'What’s your account number?', saveTo: 'accountNumber' }, next: { type: 'assign', data: { mode: 'one', agents: ['meera'] } } } },
@@ -595,13 +616,10 @@ export function seedFlows(): Flow[] {
         } },
         { label: 'Anything else', fallback: true, next: { type: 'end', data: { text: 'No problem. We’ll reply by email within a day.' } } },
       ],
-    },
   })
   // An online store: the flow saves the Topic, and checks the Country Omni already knows.
   const store = graphFrom({
-    type: 'message', data: { text: 'Hi! 👋 How can we help today?' },
-    next: {
-      type: 'buttons', data: { text: 'What’s this about?', saveTo: 'topic' },
+    type: 'buttons', data: { text: 'Hi! 👋 How can we help today? What’s this about?', saveTo: 'topic' },
       outs: [
         { label: 'Delivery', next: { type: 'aiAgent', data: { mode: 'roundRobin', agents: ['priya', 'rahul'] } } },
         { label: 'Returns', next: {
@@ -613,7 +631,6 @@ export function seedFlows(): Flow[] {
         } },
         { label: 'Anything else', fallback: true, next: { type: 'end', data: { text: 'We’ll email you within a day.' } } },
       ],
-    },
   })
   return [
     { id: 'f4', name: 'Store help', draft: store, saved: store, live: false, editedAt: '26 Nov 2026' },

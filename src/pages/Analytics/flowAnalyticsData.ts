@@ -1,6 +1,6 @@
 // Sample data for Analytics › Chat flows (PRD §7 "See how flows perform"). Each flow's saved version is walked by
 // simulated visitors over the last 90 days, so the numbers follow the real steps, buttons and branches.
-import { branchesOf, buttonLabel, conditionOutName, describeBranch, customFields, fieldById, pickOut, stepById, stepTitle } from '../Flows/model'
+import { branchesOf, buttonLabel, conditionOutName, describeBranch, customFields, customerFields, fieldById, pickOut, stepById, stepTitle } from '../Flows/model'
 import type { Flow, Graph, Step } from '../Flows/model'
 
 export type ResolvedBy = 'flow' | 'ai' | 'person' | 'abandoned'
@@ -43,7 +43,7 @@ function rng(seed: number) {
 const hash = (s: string) => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261)
 
 /** How often a visitor leaves at each kind of step. */
-const DROP: Partial<Record<Step['type'], number>> = { message: 0.02, buttons: 0.07, question: 0.12 }
+const DROP: Partial<Record<Step['type'], number>> = { buttons: 0.07, question: 0.12 }
 const SAMPLE_ANSWERS = ['ACC-48213', 'ORD-10027', 'Kitchen remodel', '48213', 'INV-2290', 'Need help with my order', 'ORD-55120']
 
 function knownVisitor(r: () => number): Record<string, string> {
@@ -55,6 +55,12 @@ function knownVisitor(r: () => number): Record<string, string> {
   v.customerType = pick(['Homeowner', 'Homeowner', 'Contractor', 'Business'])
   v.country = pick(['India', 'United States', 'United States'])
   v.mrr = String(pick([0, 120, 450, 900, 1200, 2400, 5000]))
+  // Their linked Contact and Account fields; some are simply empty in Customers.
+  for (const f of customerFields) {
+    if (r() < 0.2) continue
+    if (f.options) v[f.id] = pick(f.options)
+    else if (f.type === 'number') v[f.id] = String(pick([5, 12, 25, 40, 120, 450, 1100, 2400]))
+  }
   return v
 }
 
@@ -68,7 +74,7 @@ function walk(flow: Flow, g: Graph, r: () => number, i: number): FlowChat {
     const d = step.data
     let next: string | null | undefined
     switch (step.type) {
-      case 'start': case 'message': next = step.outs[0]?.to; break
+      case 'start': next = step.outs[0]?.to; break
       case 'buttons': {
         const opts = step.outs.filter((o) => !o.fallback)
         // Earlier buttons get picked more often, as in real menus.

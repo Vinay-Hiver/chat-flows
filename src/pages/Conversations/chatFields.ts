@@ -50,5 +50,5 @@ export function useChatFields(chatId: string | undefined): CustomFieldValue[] {
   const defs = useCustomFields()
   const values = useValues()
   const mine = (chatId && values[chatId]) || {}
-  return defs.filter((f) => f.enabled !== false).map((f) => ({ id: f.id, label: f.label, kind: f.type, options: f.options, value: mine[f.id] }))
+  return defs.filter((f) => f.enabled !== false).map((f) => ({ id: f.id, label: f.label, kind: f.type as CustomFieldValue['kind'] /* conversation fields never use url/yesno */, options: f.options, value: mine[f.id] }))
 }

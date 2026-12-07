@@ -13,8 +13,8 @@ import './ModalOptionsPage.css'
 type BlockType = Exclude<StepType, 'start'>
 type ViewScope = 'pair' | 'all'
 
-const ALL_BLOCKS: BlockType[] = ['message', 'buttons', 'question', 'condition', 'aiAgent', 'assign', 'end']
-const PAIR_BLOCKS: BlockType[] = ['message', 'aiAgent']
+const ALL_BLOCKS: BlockType[] = ['buttons', 'question', 'condition', 'aiAgent', 'assign', 'end']
+const PAIR_BLOCKS: BlockType[] = ['buttons', 'aiAgent']
 
 type VariantDef = {
   id: string

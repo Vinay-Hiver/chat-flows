@@ -440,13 +440,6 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
         {(s.type === 'buttons' || s.type === 'question') && (
           d.text?.trim() ? <div className="fb-bubble">{d.text}</div> : <div className="fb-bubble is-empty">Write a question…</div>
         )}
-        {/* Message (Figma 37:1364): no output label; the bubble itself is the output, its connector on the card edge beside it */}
-        {s.type === 'message' && (
-          <div className={`fb-msg-out${s.outs[0]?.to ? '' : ' is-empty'}`} data-out={s.outs[0]?.id}>
-            {d.text?.trim() ? <div className="fb-bubble">{d.text}</div> : <div className="fb-bubble is-empty">Write a message…</div>}
-            {s.outs[0] && <span className="fb-port__dot" onPointerDown={onPortDown ? (e) => onPortDown(e, s.outs[0].id) : undefined} title="Drag onto a step to connect" />}
-          </div>
-        )}
         {/* Condition (Figma 37:1253): a box per branch; each box is an output with its connector on the card edge */}
         {s.type === 'condition' && (
           <ConditionCard step={s} out={(i) => {
@@ -460,19 +453,21 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
         )}
         {s.type === 'aiAgent' && (
           <>
+            {d.text?.trim() && <div className="fb-bubble">{d.text}</div>}
             <div className="fb-line">Replies to the user and resolves what it can.</div>
             <EscalatesTo mode={d.mode} ids={d.agents ?? []} />
           </>
         )}
         {s.type === 'assign' && (
           <>
+            {d.text?.trim() && <div className="fb-bubble">{d.text}</div>}
             <div className="fb-line">Connects the user with an agent.</div>
             <AssignTo mode={d.mode} ids={d.agents ?? []} />
           </>
         )}
         {s.type === 'end' && <div className="fb-line">{d.text?.trim() ? `“${d.text}”` : 'Closes the chat'}</div>}
       </div>
-      {s.outs.length > 0 && s.type !== 'condition' && s.type !== 'message' && (
+      {s.outs.length > 0 && s.type !== 'condition' && (
         <div className="fb-ports">
           {s.outs.map((o, i) => (
             <div key={o.id} data-out={o.id} className={`fb-port${o.to ? '' : ' is-empty'}${o.fallback ? ' is-fallback' : ''}`}>
@@ -534,7 +529,7 @@ function AssignTo({ mode, ids }: { mode?: string; ids: string[] }) {
 
 function RouteSummary({ mode, ids }: { mode?: string; ids: string[] }) {
   const list = ids.map(agentById).filter(Boolean)
-  if (list.length === 0) return <div className="fb-line is-empty">{mode === 'one' ? 'Pick an agent…' : 'Pick agents for the round robin…'}</div>
+  if (list.length === 0) return <div className="fb-line is-empty">Pick agents…</div>
   return (
     <div className="fb-route">
       <span className="fb-route__avatars">{list.slice(0, 4).map((a) => <Avatar key={a!.id} initial={a!.initial} color={a!.color} size="small" />)}</span>

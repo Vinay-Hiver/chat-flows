@@ -15,8 +15,8 @@ import { ListIcon, ListItem } from '../../components/List'
 import { Tooltip } from '../../components/Tooltip'
 import { CustomFieldSheet } from './CustomFieldForm'
 import { SortableList, SortableRow } from './Sortable'
-import { activeFields, agents, agentById, describeCondition, fieldById, fieldTypeIcon, fieldTypeLabel, fromRules, MAX_RULES, needsValue, operatorLabel, operatorsFor, rulesOf, stepMeta, uid, useCustomFields, buttonLabel, branchesOf } from './model'
-import type { Branch, Issue, Operator, RouteMode, Rule, Step, StepData } from './model'
+import { activeFields, conditionFields, fieldLabel, hasNamesake, agents, agentById, describeCondition, fieldById, fieldTypeIcon, fieldTypeLabel, fromRules, MAX_RULES, needsValue, operatorLabel, operatorsFor, routeFor, rulesOf, stepMeta, uid, useCustomFields, buttonLabel, branchesOf } from './model'
+import type { Branch, CustomField, FieldType, Issue, Operator, Rule, Step, StepData } from './model'
 
 type Props = {
   step: Step
@@ -67,10 +67,6 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onDup
           </div>
         )}
 
-        {step.type === 'message' && (
-          <Textarea label="Message" fullWidth rows={4} maxLength={1000} showCount placeholder="Hi, how can we help you today?" value={step.data.text ?? ''} onChange={(e) => setData({ text: e.target.value })} />
-        )}
-
         {step.type === 'question' && (
           <>
             <Textarea label="Question" fullWidth rows={3} maxLength={1000} showCount placeholder="What’s your account number?" value={step.data.text ?? ''} onChange={(e) => setData({ text: e.target.value })} />
@@ -83,28 +79,28 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onDup
 
         {step.type === 'assign' && (
           <>
-            <Section label="Send the chat to">
-              <RadioGroup name={`mode-${step.id}`} value={step.data.mode} onChange={(v) => setData({ mode: v as RouteMode, agents: v === 'one' ? (step.data.agents ?? []).slice(0, 1) : step.data.agents })}>
-                <Radio value="roundRobin" label="Round robin among agents I pick" />
-                <Radio value="one" label="One agent" />
-              </RadioGroup>
-            </Section>
-            <AgentPicker multi={step.data.mode !== 'one'} value={step.data.agents ?? []} onChange={(ids) => setData({ agents: ids })} />
+            <HandoverMessage value={step.data.text} placeholder="Connecting you to our team. We usually reply within 5 minutes." onChange={(text) => setData({ text })} />
+            <AgentPicker label="Send the chat to" value={step.data.agents ?? []} onChange={(ids) => setData({ agents: ids, mode: routeFor(ids) })} />
             {/* PRD §7: assignment respects the inbox's per-agent limit */}
-            <p className="fb-help">Agents at their chat limit are skipped. Limits are set in Chat-Support › Auto Assignment.</p>
+            <p className="fb-help">With more than one agent, chats go round robin. Agents at their chat limit are skipped. Limits are set in Chat-Support › Auto Assignment.</p>
           </>
         )}
 
         {step.type === 'aiAgent' && (
           <>
-            <Section label="If the AI agent hands over, send the chat to">
-              <RadioGroup name={`handover-${step.id}`} value={step.data.mode} onChange={(v) => setData({ mode: v as RouteMode, agents: v === 'one' ? (step.data.agents ?? []).slice(0, 1) : step.data.agents })}>
-                <Radio value="roundRobin" label="Round robin among agents I pick" />
-                <Radio value="one" label="One agent" />
-                <Radio value="unassigned" label="The unassigned queue" />
+            <HandoverMessage value={step.data.text} placeholder="You’re chatting with our AI assistant. Ask for a person anytime." onChange={(text) => setData({ text })} />
+            <Section label="If the AI agent hands over">
+              <RadioGroup name={`handover-${step.id}`} value={step.data.mode === 'unassigned' ? 'unassigned' : 'agents'} onChange={(v) => {
+                if (v === 'unassigned') { setData({ mode: 'unassigned' }); return }
+                // Assigning starts with every agent picked; the admin removes anyone who shouldn't get these chats.
+                const ids = (step.data.agents ?? []).length ? step.data.agents! : agents.map((a) => a.id)
+                setData({ agents: ids, mode: routeFor(ids) })
+              }}>
+                <Radio value="agents" label="Assign to agents" />
+                <Radio value="unassigned" label="Leave unassigned" />
               </RadioGroup>
             </Section>
-            {step.data.mode !== 'unassigned' && <AgentPicker multi={step.data.mode !== 'one'} value={step.data.agents ?? []} onChange={(ids) => setData({ agents: ids })} />}
+            {step.data.mode !== 'unassigned' && <AgentPicker label="Agents" value={step.data.agents ?? []} onChange={(ids) => setData({ agents: ids, mode: routeFor(ids) })} />}
             {step.data.mode !== 'unassigned' && <p className="fb-help">Agents at their chat limit are skipped. Limits are set in Chat-Support › Auto Assignment.</p>}
           </>
         )}
@@ -203,6 +199,8 @@ function ButtonsEditor({ step, onChange, onRemoveOut, setData }: { step: Step; o
 function ConditionEditor({ step, onChange }: { step: Step; onChange: Props['onChange'] }) {
   const d = step.data
   const branches = branchesOf(d)
+  // Checks on Contact or Account fields: users with no record, or no value, can't match them, so they follow Else.
+  const readsCustomer = branches.some((b) => b.rules.some((x) => fieldById(x.field)?.level))
   // Writes branches back: the If into field/op/value/more/match, the rest into elseIfs.
   const setBranches = (next: Branch[]) => onChange((s) => ({ ...s, data: { ...s.data, ...fromRules(next[0].rules), match: next[0].match, elseIfs: next.slice(1) } }))
   const setRules = (bi: number, rules: Rule[]) => setBranches(branches.map((b, i) => (i === bi ? { ...b, rules } : b)))
@@ -219,6 +217,19 @@ function ConditionEditor({ step, onChange }: { step: Step; onChange: Props['onCh
   const usedValues = (r: Rule) => new Set(branches.flatMap((b) => b.rules)
     .filter((x) => x !== r && x.field && x.field === r.field && (x.op ?? 'is') === (r.op ?? 'is') && x.value)
     .map((x) => x.value!))
+  // Dropdown and Yes/No fields whose every value is already checked ("is") by other conditions: nothing left to pick, so they're left out of the field list.
+  const usedUp = (r?: Rule) => new Set(conditionFields()
+    .filter((f) => f.options?.length && f.options.every((o) => branches.some((b) => b.rules.some((x) => x !== r && x.field === f.id && (x.op ?? 'is') === 'is' && x.value === o))))
+    .map((f) => f.id))
+  // Copies a condition just below itself. A Dropdown or Yes/No "is" value is already taken by the original, so the copy starts without one.
+  const duplicateRule = (bi: number, n: number) => {
+    const r = branches[bi].rules[n]
+    const f = fieldById(r.field)
+    const copy: Rule = { ...r, id: uid('r'), value: f?.options && (r.op ?? 'is') === 'is' ? '' : r.value }
+    const rules = [...branches[bi].rules]
+    rules.splice(n + 1, 0, copy)
+    setRules(bi, rules)
+  }
   const branchEditor = (b: Branch, bi: number) => (
     <>
       {b.rules.map((r, n) => (
@@ -233,7 +244,10 @@ function ConditionEditor({ step, onChange }: { step: Step; onChange: Props['onCh
               onChange={(m) => setBranches(branches.map((x, i) => (i === bi ? { ...x, match: m as 'all' | 'any' } : x)))}
             />
           )}
-          <RuleBox rule={r} canRemove={b.rules.length > 1} used={usedValues(r)}
+          <RuleBox rule={r} canRemove={b.rules.length > 1} used={usedValues(r)} usedUp={usedUp(r)}
+            onDuplicate={b.rules.length < MAX_RULES ? () => duplicateRule(bi, n) : undefined}
+            // An "is" check on a Dropdown or Yes/No field whose values are all taken: a copy would have nothing left to pick.
+            duplicateDisabled={(r.op ?? 'is') === 'is' && !!r.field && usedUp().has(r.field)}
             onChange={(p) => setRules(bi, b.rules.map((x, i) => (i === n ? { ...x, ...p } : x)))}
             onRemove={() => setRules(bi, b.rules.filter((_, i) => i !== n))} />
         </Fragment>
@@ -266,40 +280,61 @@ function ConditionEditor({ step, onChange }: { step: Step; onChange: Props['onCh
       )}
       <section className="fb-cond__sec">
         <h3 className="fb-cond__title is-muted">Else</h3>
+        {readsCustomer && <p className="fb-help">Users with no contact or account record, or no value for the field, also go here.</p>}
       </section>
     </div>
   )
 }
 
+/** Account and Contact fields are marked only when another field has the same name: an icon at the far right, with a tooltip. */
+const LEVEL_MARK = { contact: { icon: 'contact', tip: 'Contact field' }, account: { icon: 'account2', tip: 'Account field' } } as const
+const fieldOption = (c: CustomField): DropdownOption => ({
+  value: c.id, label: c.label, icon: fieldTypeIcon[c.type],
+  end: c.level && hasNamesake(c)
+    ? <Tooltip portal placement="left" content={LEVEL_MARK[c.level].tip}><span className="fb-level-mark" aria-label={LEVEL_MARK[c.level].tip}><Icon name={LEVEL_MARK[c.level].icon} size={14} /></span></Tooltip>
+    : undefined,
+})
+
+/** Shown on a disabled Duplicate: every value of the field is already checked. */
+const DUPLICATE_OFF_TIP = 'All values of this field are already used'
+
 /** One check, in a grey box: the field, how it's compared, and the value. */
-function RuleBox({ rule: r, canRemove, used, onChange, onRemove }: { rule: Rule; canRemove: boolean; used?: Set<string>; onChange: (p: Partial<Rule>) => void; onRemove: () => void }) {
+function RuleBox({ rule: r, canRemove, used, usedUp, onChange, onRemove, onDuplicate, duplicateDisabled }: { rule: Rule; canRemove: boolean; used?: Set<string>; usedUp?: Set<string>; onDuplicate?: () => void; duplicateDisabled?: boolean; onChange: (p: Partial<Rule>) => void; onRemove: () => void }) {
   const f = fieldById(r.field)
   return (
     <div className="fb-cond__box">
       <div className="fb-cond__box-head">
         <span className="fb-cond__box-label">Condition</span>
-        {canRemove && <Button variant="ghost" size="xs" iconOnly aria-label="Remove condition" title="Remove" onClick={onRemove}><Icon name="close" size={14} /></Button>}
+        <div className="fb-cond__box-actions">
+          {onDuplicate && (duplicateDisabled
+            ? <Tooltip portal placement="left" content={DUPLICATE_OFF_TIP}><span className="fb-cond__off"><Button variant="ghost" size="xs" iconOnly aria-label="Duplicate condition" disabled><Icon name="duplicate" size={14} /></Button></span></Tooltip>
+            : <Tooltip portal placement="left" content="Duplicate condition"><Button variant="ghost" size="xs" iconOnly aria-label="Duplicate condition" onClick={onDuplicate}><Icon name="duplicate" size={14} /></Button></Tooltip>)}
+          {canRemove && <Button variant="ghost" size="xs" iconOnly aria-label="Delete condition" title="Delete" onClick={onRemove}><Icon name="delete" size={14} /></Button>}
+        </div>
       </div>
       <SelectField
         placeholder="Pick a field" value={r.field}
-        options={activeFields().map((c) => ({ value: c.id, label: c.label, icon: fieldTypeIcon[c.type] }))}
+        options={conditionFields().filter((c) => c.id === r.field || !usedUp?.has(c.id)).map(fieldOption)}
+        valueLabel={f ? fieldLabel(f) : undefined} autoFocusSearch
         onChange={(field) => { const nf = fieldById(field)!; onChange({ field, op: operatorsFor[nf.type][0], value: '' }) }}
-        searchable searchPlaceholder="Search custom fields"
+        searchable searchPlaceholder="Search fields"
       />
       {/* How it's compared and the value share one line, so a check takes two rows instead of three */}
       {f && (
-        <div className={`fb-cond__pair${needsValue(r.op) ? '' : ' is-single'}`}>
+        <div className="fb-cond__pair">
           <SelectField value={r.op} options={operatorsFor[f.type].map((o) => ({ value: o, label: operatorLabel[o][0].toUpperCase() + operatorLabel[o].slice(1) }))} onChange={(op) => onChange({ op: op as Operator })} />
-          {needsValue(r.op) && (
-            f.type === 'dropdown' ? (
-              <SelectField placeholder="Pick a value" value={r.value} options={f.options!.filter((o) => o === r.value || !used?.has(o)).map((o) => ({ value: o, label: o }))} onChange={(value) => onChange({ value })} />
-            ) : (
-              <Input
-                size="md" fullWidth type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'} aria-label="Value"
-                prefix={f.id === 'mrr' ? '$' : undefined} placeholder={f.type === 'number' ? '1000' : 'Value'}
-                value={r.value ?? ''} onChange={(e) => onChange({ value: e.target.value })}
-              />
-            )
+          {/* "Is known" and "Is not known" need no value: the field stays in place, switched off. */}
+          {!needsValue(r.op) ? (
+            <Input size="md" fullWidth disabled aria-label="Value" placeholder={f.type === 'dropdown' || f.type === 'yesno' ? 'Pick a value' : 'Value'} value=""
+              suffix={f.type === 'dropdown' || f.type === 'yesno' ? <Icon name="chevrondown" size={16} /> : undefined} />
+          ) : f.type === 'dropdown' || f.type === 'yesno' ? (
+            <SelectField placeholder="Pick a value" value={r.value} options={f.options!.filter((o) => o === r.value || !used?.has(o)).map((o) => ({ value: o, label: o }))} onChange={(value) => onChange({ value })} />
+          ) : (
+            <Input
+              size="md" fullWidth type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'} aria-label="Value"
+              prefix={f.id === 'mrr' ? '$' : undefined} placeholder={f.type === 'number' ? '1000' : f.type === 'url' ? 'https://' : 'Value'}
+              value={r.value ?? ''} onChange={(e) => onChange({ value: e.target.value })}
+            />
           )}
         </div>
       )}
@@ -309,7 +344,7 @@ function RuleBox({ rule: r, canRemove, used, onChange, onRemove }: { rule: Rule;
 
 // ---------- Shared fields ----------
 
-function SaveToField({ value, types, onChange }: { value?: string; types: ('dropdown' | 'text' | 'number' | 'date')[]; onChange: (v: string | undefined) => void }) {
+function SaveToField({ value, types, onChange }: { value?: string; types: FieldType[]; onChange: (v: string | undefined) => void }) {
   useCustomFields()
   const [creating, setCreating] = useState<HTMLElement | null>(null)
   const anchor = useRef<HTMLDivElement>(null)
@@ -342,42 +377,45 @@ function SaveToField({ value, types, onChange }: { value?: string; types: ('drop
   )
 }
 
-export function SelectField({ label, placeholder, value, options, onChange, searchable, searchPlaceholder, footer }: { label?: string; placeholder?: string; value?: string; options: DropdownOption[]; onChange: (v: string) => void; searchable?: boolean; searchPlaceholder?: string; /** A row pinned under the list (it doesn't scroll); called with a close() for the menu. */ footer?: (close: () => void) => ReactNode }) {
+export function SelectField({ label, placeholder, value, options, onChange, searchable, searchPlaceholder, autoFocusSearch, footer, valueLabel }: { label?: string; placeholder?: string; value?: string; options: DropdownOption[]; onChange: (v: string) => void; searchable?: boolean; searchPlaceholder?: string; autoFocusSearch?: boolean; /** Text in the closed field, when it should say more than the option's label. */ valueLabel?: string; /** A row pinned under the list (it doesn't scroll); called with a close() for the menu. */ footer?: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const current = options.find((o) => o.value === value)
   return (
     <div ref={ref} className="fb-select">
       <Input
-        label={label} fullWidth readOnly value={current?.label ?? ''} placeholder={placeholder}
+        label={label} fullWidth readOnly value={current ? valueLabel ?? current.label : ''} placeholder={placeholder}
         prefix={current?.icon ? <Icon name={current.icon} size={14} /> : undefined}
         suffix={<Icon name="chevrondown" size={16} />}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') { e.preventDefault(); setOpen(true) } }}
       />
-      <Popover open={open} onClose={() => setOpen(false)} anchorRef={ref} matchAnchorWidth>
+      <Popover open={open} onClose={() => setOpen(false)} anchorRef={ref} matchAnchorWidth className="fb-select-pop">
         {footer ? (
           <div className="fb-dd">
-            <Dropdown options={options} value={value} searchable={searchable} searchPlaceholder={searchPlaceholder} onChange={(v) => { onChange(v as string); setOpen(false) }} />
+            <Dropdown options={options} value={value} searchable={searchable} searchPlaceholder={searchPlaceholder} autoFocusSearch={autoFocusSearch} onChange={(v) => { onChange(v as string); setOpen(false) }} />
             <div className="fb-dd__footer">{footer(() => setOpen(false))}</div>
           </div>
-        ) : <Dropdown options={options} value={value} searchable={searchable} searchPlaceholder={searchPlaceholder} onChange={(v) => { onChange(v as string); setOpen(false) }} />}
+        ) : <Dropdown options={options} value={value} searchable={searchable} searchPlaceholder={searchPlaceholder} autoFocusSearch={autoFocusSearch} onChange={(v) => { onChange(v as string); setOpen(false) }} />}
       </Popover>
     </div>
   )
 }
 
-function AgentPicker({ multi, value, onChange }: { multi: boolean; value: string[]; onChange: (ids: string[]) => void }) {
+/** Assign and AI agent: an optional message the user sees before the chat is handed over (replaces the Message block). */
+function HandoverMessage({ value, placeholder, onChange }: { value?: string; placeholder: string; onChange: (text: string) => void }) {
+  return <Textarea label="Message before handing over (optional)" fullWidth rows={3} maxLength={1000} showCount placeholder={placeholder} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
+}
+
+function AgentPicker({ label, value, onChange }: { label: string; value: string[]; onChange: (ids: string[]) => void }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const picked = value.map(agentById).filter(Boolean)
   const options = agents.map((a) => ({ value: a.id, label: a.name, color: a.color, showStatus: true, status: a.online ? 'online' as const : 'offline' as const, description: a.online ? 'Available' : 'Away' }))
   return (
-    <Section label={multi ? 'Agents in the round robin' : 'Agent'}>
+    <Section label={label}>
       <div ref={ref}>
-        <Button variant="secondary" size="sm" iconLeft={<Icon name={multi ? 'team' : 'user'} size={16} />} onClick={() => setOpen((o) => !o)}>
-          {multi ? 'Choose agents' : picked[0] ? 'Change agent' : 'Choose agent'}
-        </Button>
+        <Button variant="secondary" size="sm" iconLeft={<Icon name="team" size={16} />} onClick={() => setOpen((o) => !o)}>Choose agents</Button>
       </div>
       {picked.length > 0 && (
         <div className="fb-tags">
@@ -385,11 +423,7 @@ function AgentPicker({ multi, value, onChange }: { multi: boolean; value: string
         </div>
       )}
       <Popover open={open} onClose={() => setOpen(false)} anchorRef={ref}>
-        {multi ? (
-          <Dropdown variant="checkbox" searchable options={options} value={value} onChange={(v) => onChange(v as string[])} />
-        ) : (
-          <Dropdown variant="avatar" searchable options={options} value={value[0]} onChange={(v) => { onChange([v as string]); setOpen(false) }} />
-        )}
+        <Dropdown variant="checkbox" searchable options={options} value={value} onChange={(v) => onChange(v as string[])} />
       </Popover>
     </Section>
   )

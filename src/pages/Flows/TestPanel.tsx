@@ -9,7 +9,7 @@ import { Button } from '../../components/Button'
 import { Input } from '../../components/Input'
 import { Switch } from '../../components/Switch'
 import { SelectField } from './Inspector'
-import { agentById, customFields, describeCondition, describeRoute, evaluate, fieldById, firstName, matchOption, rulesOf, stepById, branchesOf, conditionOutName, pickOut } from './model'
+import { agentById, customFields, describeCondition, fieldLabel, describeRoute, evaluate, fieldById, firstName, matchOption, rulesOf, stepById, branchesOf, conditionOutName, pickOut } from './model'
 import type { Graph, Out, Step, Visitor } from './model'
 import type { TestTrace } from './FlowCanvas'
 import { loadSettings } from '../WidgetDesign/widgetSettings'
@@ -44,7 +44,11 @@ type Props = {
 }
 
 /** What Omni already knows about the test user: conditions read these, and the chat's custom fields start with them. */
-export const defaultVisitor: Visitor = { loggedIn: true, values: { customerType: 'Contractor', plan: 'Pro', mrr: '1200', accountNumber: '', renewalDate: '2027-02-01', reason: '', country: 'India', topic: '' } }
+export const defaultVisitor: Visitor = { loggedIn: true, values: { customerType: 'Contractor', plan: 'Pro', mrr: '1200', accountNumber: '', renewalDate: '2027-02-01', reason: '', country: 'India', topic: '',
+  // The test user's Contact (Priya Nair) and Account (Rivermill Plastics), as Customers has them.
+  'contact.role': 'Decision maker', 'contact.department': 'Operations', 'contact.vip': 'Yes', 'contact.language': 'English', 'contact.country': 'USA', 'contact.customerSince': '2024-02-12',
+  'account.plan': 'Growth', 'account.owner': 'Meera Iyer', 'account.mrr': '1100', 'account.seats': '25', 'account.renewal': '2026-12-10', 'account.industry': 'Manufacturing', 'account.country': 'USA', 'account.strategic': 'No', 'account.csRep': 'Meera Iyer',
+} }
 
 export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, onClose, onRestart, onLog, onStart, onSaved }: Props) {
   const [visitor, setVisitor] = useState<Visitor>(defaultVisitor)
@@ -103,7 +107,6 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
     const d = s.data
     switch (s.type) {
       case 'start': follow(s, s.outs[0]); break
-      case 'message': push({ kind: 'bot', text: d.text?.trim() || '(empty message)' }); follow(s, s.outs[0]); break
       case 'buttons':
         push({ kind: 'bot', text: d.text?.trim() || '(no question)' }, { kind: 'choices', stepId: s.id, options: s.outs.filter((o) => !o.fallback) })
         setWaiting({ stepId: s.id, type: 'buttons', misses: 0 })
@@ -120,18 +123,20 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
           const f = fieldById(rule.field)
           if (!f) return 'No field picked'
           const raw = knownValues[f.id] ?? ''
-          return raw ? `${f.label} is ${f.type === 'number' ? Number(raw).toLocaleString() : raw}` : `${f.label} isn’t known for this user`
+          return raw ? `${fieldLabel(f)} is ${f.type === 'number' ? Number(raw).toLocaleString() : raw}` : `${fieldLabel(f)} isn’t known for this user`
         })
         push({ kind: 'system', tone: 'info', text: `Checked the condition → ${conditionOutName(s, pick)}`, detail: [...new Set(facts)].join('. ') })
         follow(s, s.outs[pick])
         break
       }
       case 'aiAgent':
+        if (d.text?.trim()) push({ kind: 'bot', text: d.text.trim() })
         push({ kind: 'system', tone: 'ok', visitor: 'AI Agent has joined the conversation', text: 'Handed to the AI agent', detail: `With ${r.answers.length} answer${r.answers.length === 1 ? '' : 's'} as context. If it hands over: ${describeRoute(d.mode, d.agents)}.` })
         finish('AI agent')
         publish(id)
         break
       case 'assign': {
+        if (d.text?.trim()) push({ kind: 'bot', text: d.text.trim() })
         const ids = (d.agents ?? []).filter(agentById)
         let text = 'Sent to the unassigned queue'
         let detail = 'No agents picked on this step.'

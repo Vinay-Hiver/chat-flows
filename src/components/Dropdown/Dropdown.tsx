@@ -27,6 +27,8 @@ export type DropdownOption = {
   icon?: IconName
   /** With `icon`: puts the icon on a round grey fill (the hover colour), the way an avatar looks. Without it the icon stands alone. */
   iconBackground?: boolean
+  /** Anything for the far right of this row, for example a marker icon with a tooltip. The selected row's tick takes its place. */
+  end?: React.ReactNode
   /** Anything else for the left side of this row, for example a `ListAvatar` or `ListIcon`. Wins over `icon` and the variant. */
   leading?: React.ReactNode
 }
@@ -45,6 +47,8 @@ export type DropdownProps = {
   /** Shows a search box above the options. */
   searchable?: boolean
   searchPlaceholder?: string
+  /** Puts the cursor in the search box as soon as the list opens. */
+  autoFocusSearch?: boolean
   /** Lets the person drag the rows into a new order. A drag handle shows on the right of a row when it is hovered. */
   reorderable?: boolean
   /** Called with the option values in their new order. The options are shown in the order you pass them, so pass them back in this order. */
@@ -74,7 +78,7 @@ function SortableRow({ id, children }: { id: string; children: React.ReactNode }
 
 /** The menu panel only. Place it under a trigger yourself, for example with a popover. */
 export function Dropdown({
-  variant = 'default', options, title, value, defaultValue, onChange, searchable, searchPlaceholder = 'Search', reorderable, onReorder, actions, className,
+  variant = 'default', options, title, value, defaultValue, onChange, searchable, searchPlaceholder = 'Search', autoFocusSearch, reorderable, onReorder, actions, className,
 }: DropdownProps) {
   const [inner, setInner] = useState<string | string[] | undefined>(defaultValue)
   const [query, setQuery] = useState('')
@@ -116,7 +120,7 @@ export function Dropdown({
 
   const row = (o: DropdownOption) => (
     <ListItem
-      compact={!o.description} role="option" aria-selected={selectedList.includes(o.value)} label={o.label} description={o.description} leading={leadingFor(o)}
+      compact={!o.description} role="option" aria-selected={selectedList.includes(o.value)} label={o.label} description={o.description} leading={leadingFor(o)} end={o.end}
       rightElement={(!!o.description || showTick) && selectedList.includes(o.value)} trailing="check" onClick={() => choose(o.value)}
     />
   )
@@ -129,7 +133,7 @@ export function Dropdown({
 
       {searchable && (
         <div className="hot-dropdown__search">
-          <Input search size="sm" fullWidth placeholder={searchPlaceholder} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={searchPlaceholder} />
+          <Input search size="sm" fullWidth placeholder={searchPlaceholder} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={searchPlaceholder} autoFocus={autoFocusSearch} />
         </div>
       )}
 

@@ -62,3 +62,4 @@
 .hot-list-check--on { border-width: 2px; background: var(--primarySurfaceDefault); border-color: var(--primarySurfaceDefault); }
 .hot-list-check svg { display: none; position: absolute; left: 50%; transform: translateX(-50%); top: var(--spacing05); width: var(--spacing2); height: var(--spacing15); color: var(--slateSurfaceWhite); }
 .hot-list-check--on svg { display: block; }
+.hot-list-item__end { display: inline-flex; flex: none; align-items: center; color: var(--slateIconsActive); }

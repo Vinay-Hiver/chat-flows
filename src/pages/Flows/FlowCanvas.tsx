@@ -401,8 +401,8 @@ function StepCard({ step: s, x, y, selected, errors, warning, active, visited, d
         {badge}
       </div>
       <div className="fb-step__body">
-        {(s.type === 'message' || s.type === 'buttons' || s.type === 'question') && (
-          d.text?.trim() ? <div className="fb-bubble">{d.text}</div> : <div className="fb-bubble is-empty">{s.type === 'message' ? 'Write a message…' : 'Write a question…'}</div>
+        {(s.type === 'buttons' || s.type === 'question') && (
+          d.text?.trim() ? <div className="fb-bubble">{d.text}</div> : <div className="fb-bubble is-empty">Write a question…</div>
         )}
         {s.type === 'condition' && <ConditionCard step={s} />}
         {s.type === 'aiAgent' && (

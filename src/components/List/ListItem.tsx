@@ -52,13 +52,15 @@ export type ListItemProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'child
   rightElement?: boolean
   /** Which mark the right element draws: a chevron (default on a row with a description) or a tick (default on a row without one). */
   trailing?: 'chevron' | 'check'
+  /** Anything for the far right of the row, for example a small marker icon. The right element (tick), when shown, takes its place. */
+  end?: ReactNode
   /** The tighter size used inside dropdown menus (32px, or 28px for text only). */
   compact?: boolean
   /** Storybook only: pins hover or pressed so it can be shown without interaction. */
   forceState?: 'hover' | 'active'
 }
 
-export function ListItem({ label, description, leading, rightElement, trailing, compact, forceState, className, type = 'button', ...rest }: ListItemProps) {
+export function ListItem({ label, description, leading, rightElement, trailing, end, compact, forceState, className, type = 'button', ...rest }: ListItemProps) {
   const classes = [
     'hot-list-item', compact && 'hot-list-item--compact', rightElement && 'hot-list-item--right', !leading && 'hot-list-item--no-leading',
     description && 'hot-list-item--description', className,
@@ -84,6 +86,7 @@ export function ListItem({ label, description, leading, rightElement, trailing, 
             : <Icon name="tick" size={14} />}
         </span>
       )}
+      {!rightElement && end && <span className="hot-list-item__end">{end}</span>}
     </button>
   )
 }

@@ -107,9 +107,9 @@
 .fb-picker { display: flex; flex-direction: column; gap: var(--spacing4); box-sizing: border-box; width: 308px; padding: var(--spacing4); border: 1px solid var(--slateBorderLight); border-radius: var(--radius8); background: var(--slateSurfaceWhite); box-shadow: 0 8px 24px color-mix(in srgb, var(--slateTextTitle) 14%, transparent); }
 .fb-picker__group { display: flex; flex-direction: column; gap: 7px; }
 .fb-picker__group + .fb-picker__group { padding-top: var(--spacing4); border-top: 1px solid var(--slate150); }
-.fb-picker__label { font: var(--text-body-xs-medium); color: var(--slateTextSubtle); }
-.fb-picker__items { display: flex; flex-direction: column; gap: 2px; }
-.fb-picker__item { display: flex; align-items: center; gap: var(--spacing15); width: calc(100% + 12px); margin: 0 -6px; padding: 5px 6px; border: 0; border-radius: var(--radius6); background: transparent; text-align: left; font: var(--text-body-md-regular); color: var(--slateTextBody); cursor: pointer; transition: background-color 0.1s ease; }
+.fb-picker__label { font: var(--text-body-xs-medium); color: var(--slateTextDisabled); }
+.fb-picker__items { display: flex; flex-direction: column; gap: var(--spacing15); }
+.fb-picker__item { display: flex; align-items: center; gap: var(--spacing2); width: calc(100% + 12px); margin: 0 -6px; padding: 5px 6px; border: 0; border-radius: var(--radius6); background: transparent; text-align: left; font: var(--text-body-md-regular); color: var(--slateTextBody); cursor: pointer; transition: background-color 0.1s ease; }
 .fb-picker__item:hover, .fb-picker__item:focus-visible { outline: none; background: var(--slateSurfaceSubtle); }
 .fb-picker__item:focus-visible { box-shadow: inset 0 0 0 1.5px var(--primaryBorderDefault); }
 .fb-picker__icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: var(--radius4); background: var(--slateSurfaceSubtle100Hover); color: var(--slateIconsActive); }
@@ -379,6 +379,10 @@
 .fb-cond__title { margin: 0; font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateTextTitle); }
 .fb-cond__title.is-muted { color: var(--slateTextSubtle); }
 .fb-cond__box { display: flex; flex-direction: column; gap: var(--spacing2); align-self: stretch; padding: var(--spacing3) var(--spacing4) var(--spacing4); border-radius: var(--radius12); background: var(--slateSurfaceSubtle); }
+.fb-cond__box-actions { display: flex; align-items: center; gap: var(--spacing05); }
+.fb-cond__off { display: inline-flex; cursor: not-allowed; }
+/* A disabled icon button here is just a greyed icon, with no fill; the wrapper takes the hover so its tooltip shows. */
+.fb-cond__off .hot-btn:disabled { background: transparent; pointer-events: none; }
 .fb-cond__box-head { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing15); min-height: 24px; }
 .fb-cond__box-label { font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateTextSubtle); }
 .fb-cond__box .fb-select { align-self: stretch; }
@@ -388,7 +392,6 @@
 .fb-rules__branch { align-self: flex-start; margin-top: 4px; font: var(--fontWeightMedium) 12px/18px var(--fontFamily); color: var(--slateTextSubtle); }
 /* Operator and value side by side (2 : 3); the operator takes the full row when there's no value (e.g. "Is known") */
 .fb-cond__pair { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--spacing2); align-self: stretch; }
-.fb-cond__pair.is-single { grid-template-columns: minmax(0, 1fr); }
 .fb-cond__pair .fb-select, .fb-cond__pair .hot-field { min-width: 0; width: 100%; }
 
 /* Card text on every block: body/sm (13/19) — medium for checks and the route, regular for descriptive lines.
@@ -405,11 +408,11 @@
 .fb-cc__rules { display: flex; flex-direction: column; gap: var(--spacing2); padding-left: var(--spacing4); }
 .fb-cc__rule { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--spacing15); min-width: 0; font: var(--text-body-sm-regular); color: var(--slateTextBody); }
 /* Bracket: a corner into each check, and a straight line on down to the next check, so it reads as one continuous line */
-.fb-cc__rule::before { content: ''; position: absolute; left: -12px; top: -8px; width: 8px; height: 17.5px; border-left: 1px solid var(--slateTextSubtle); border-bottom: 1px solid var(--slateTextSubtle); border-bottom-left-radius: 4px; }
-.fb-cc__rule:not(:last-child)::after { content: ''; position: absolute; left: -12px; top: 0; bottom: -8px; border-left: 1px solid var(--slateTextSubtle); }
+.fb-cc__rule::before { content: ''; position: absolute; left: -12px; top: -8px; width: 8px; height: 17.5px; border-left: 1px solid var(--slateSurfaceSubtle300); border-bottom: 1px solid var(--slateSurfaceSubtle300); border-bottom-left-radius: 4px; }
+.fb-cc__rule:not(:last-child)::after { content: ''; position: absolute; left: -12px; top: 0; bottom: -8px; border-left: 1px solid var(--slateSurfaceSubtle300); }
 .fb-cc__tail { display: inline-flex; align-items: center; gap: var(--spacing15); min-width: 0; max-width: 100%; }
 .fb-cc__op { color: var(--slateTextSubtle); }
-.fb-cc__value { display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; max-width: 100%; height: 20px; padding: 0 var(--spacing15); box-sizing: border-box; border: 1px solid var(--pastelLightBlueSurfaceSubtle); border-radius: var(--radius4); font: var(--text-body-sm-medium); color: var(--pastelLightBlueTextBody); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-cc__value { display: inline-block; flex: 0 1 auto; min-width: 0; max-width: 100%; height: 20px; padding: 0 var(--spacing15); box-sizing: border-box; border: 1px solid var(--pastelLightBlueSurfaceSubtle); border-radius: var(--radius4); font: var(--text-body-sm-medium); line-height: 18px; color: var(--pastelLightBlueTextBody); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fb-cc__value.is-empty { color: var(--slateTextSubtle); }
 .fb-cc__rule.is-empty { color: var(--slateTextSubtle); }
 .fb-cc__box--else { flex-direction: row; align-items: center; height: 38px; box-sizing: border-box; }
@@ -430,3 +433,12 @@
 .fb-cc__inline > b { font: var(--text-body-sm-medium); color: var(--slateTextBody); }
 .fb-cc__inline .fb-cc__rule::before, .fb-cc__inline .fb-cc__rule::after { content: none; }
 .fl-actions { display: flex; align-items: center; gap: var(--spacing2); }
+
+/* Block picker: a short line under each block's name */
+.fb-picker__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fb-picker__desc { font: var(--fontWeightRegular) 12px/16px var(--fontFamily); color: var(--slateTextSubtle); }
+.fb-picker__item:has(.fb-picker__text) { align-items: flex-start; }
+/* Select fields: the menu is as wide as the field */
+.fb-select-pop .hot-dropdown { width: 100%; }
+.fb-level-mark { display: inline-flex; color: var(--slateIconsDisabled); transition: color 120ms ease; }
+.fb-level-mark:hover { color: var(--slateIconsActive); }

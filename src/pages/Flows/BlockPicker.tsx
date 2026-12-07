@@ -9,6 +9,8 @@ import type { Step, StepType } from './model'
 type PickerItem = {
   type: Exclude<StepType, 'start'>
   label: string
+  /** One short line under the name. */
+  desc: string
   icon: IconName
 }
 
@@ -16,27 +18,25 @@ const groups: { label: string; items: PickerItem[] }[] = [
   {
     label: 'INTERACT',
     items: [
-      { type: 'message', label: 'Send a message', icon: 'messagebubble' },
-      { type: 'buttons', label: 'Ask with buttons', icon: 'bullet' },
-      { type: 'question', label: 'Ask a question', icon: 'helpcircle' },
+      { type: 'buttons', label: 'Ask with buttons', desc: 'Let users pick from options', icon: 'bullet' },
+      { type: 'question', label: 'Ask a question', desc: 'Collect a typed answer', icon: 'helpcircle' },
     ],
   },
   {
     label: 'LOGIC',
-    items: [{ type: 'condition', label: 'Check a condition', icon: 'arrowssplit' }],
+    items: [{ type: 'condition', label: 'Check a condition', desc: 'Branch based on user details', icon: 'arrowssplit' }],
   },
   {
     label: 'HAND OFF',
     items: [
-      { type: 'aiAgent', label: 'Assign to an AI Agent', icon: 'aiagent' },
-      { type: 'assign', label: 'Assign to an Agent', icon: 'assigned' },
-      { type: 'end', label: 'End chat', icon: 'tick' },
+      { type: 'aiAgent', label: 'Assign to an AI Agent', desc: 'Let AI handle the conversation', icon: 'aiagent' },
+      { type: 'assign', label: 'Assign to an Agent', desc: 'Route the chat to your team', icon: 'assigned' },
+      { type: 'end', label: 'End chat', desc: 'Close the conversation', icon: 'tick' },
     ],
   },
 ]
 
 const iconByType: Record<Exclude<StepType, 'start'>, IconName> = {
-  message: 'messagebubble',
   buttons: 'bullet',
   question: 'helpcircle',
   condition: 'arrowssplit',
@@ -85,21 +85,22 @@ export function BlockPicker({
       )}
       {groups.map((g) => {
         const list = g.items.filter((item) => !(insert && isEnding(item.type)))
+        // A section with nothing to add here (endings in the middle of a branch) isn't shown at all.
+        if (list.length === 0) return null
         return (
           <div key={g.label} className="fb-picker__group">
             <div className="fb-picker__label">{g.label}</div>
-            {list.length === 0 ? (
-              <div className="fb-picker__note">Endings go at the end of a branch, not in the middle.</div>
-            ) : (
-              <div className="fb-picker__items">
+            <div className="fb-picker__items">
                 {list.map((item) => (
                   <button key={item.type} type="button" role="menuitem" className="fb-picker__item" onClick={() => onPick(item.type)}>
                     <span className="fb-picker__icon"><Icon name={item.icon} size={14} /></span>
-                    <span className="fb-picker__name">{item.label}</span>
+                    <span className="fb-picker__text">
+                      <span className="fb-picker__name">{item.label}</span>
+                      <span className="fb-picker__desc">{item.desc}</span>
+                    </span>
                   </button>
                 ))}
-              </div>
-            )}
+            </div>
           </div>
         )
       })}

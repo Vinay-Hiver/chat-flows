@@ -202,7 +202,6 @@ export function ChatInteractionPage() {
     const d = st.data
     switch (st.type) {
       case 'start': runStep(st.outs[0]?.to); break
-      case 'message': reply('bot', [{ text: d.text?.trim() || '…' }], 900, () => runStep(st.outs[0]?.to)); break
       case 'buttons': {
         const choices = buttonChoices(st, st.outs.filter((o) => !o.fallback))
         wait({ stepId: st.id, type: 'buttons', misses: 0, choices })
@@ -218,16 +217,22 @@ export function ChatInteractionPage() {
         runStep(st.outs[pickOut(st, { loggedIn: true, values })]?.to)
         break
       }
-      case 'aiAgent':
-        // The AI agent takes over: from here the widget is the scripted AI chat.
+      case 'aiAgent': {
+        // The AI agent takes over: from here the widget is the scripted AI chat. The step's own message goes first.
         flow.current = null; wait(null)
-        push({ text: 'AI Agent has joined the conversation' })
-        step.current = 'ask'
-        reply('ai', [{ text: 'How can I help you today?' }], 900)
+        const joinAi = () => {
+          push({ text: 'AI Agent has joined the conversation' })
+          step.current = 'ask'
+          reply('ai', [{ text: 'How can I help you today?' }], 900)
+        }
+        if (d.text?.trim()) reply('bot', [{ text: d.text.trim() }], 900, joinAi)
+        else joinAi()
         break
+      }
       case 'assign':
         flow.current = null; wait(null)
-        connect()
+        if (d.text?.trim()) reply('bot', [{ text: d.text.trim() }], 900, connect)
+        else connect()
         break
       case 'end':
         flow.current = null; wait(null)

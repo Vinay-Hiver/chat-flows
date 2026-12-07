@@ -85,7 +85,8 @@ function NavIcon({ icon }: { icon: MainNavIcon }): ReactNode {
   return <Icon name={icon as IconName} size={16} />
 }
 
-function HiverLogo() {
+/** The Hiver mark; also used as the "Hiver" data source in Customers › Manage fields. */
+export function HiverLogo() {
   return (
     <svg className="hot-main-nav__logo" width={24} height={26.875} viewBox="0 0 24 26.875" fill="none" role="img" aria-label="Hiver">
       <path

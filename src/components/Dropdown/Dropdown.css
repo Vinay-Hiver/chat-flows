@@ -47,7 +47,7 @@
 .hot-dropdown .hot-list-item--compact .hot-list-item__main:has(> .hot-country-list__flag) { gap: var(--spacing15); }
 
 /* A mark sits about 9px inside its row on the left (4px of row padding + about 5px of centring in its 24px area). The tick on the right gets 4px and a text-only row gets 8px of left padding. */
-.hot-dropdown .hot-list-item--compact .hot-list-item__trailing { margin-right: var(--spacing1); }
+.hot-dropdown .hot-list-item--compact :is(.hot-list-item__trailing, .hot-list-item__end) { margin-right: var(--spacing1); }
 .hot-dropdown .hot-list-item--compact.hot-list-item--no-leading { padding-left: var(--spacing2); }
 
 /* Options: 6px above (under the title or the search box, or the top edge of the panel), 8px at the sides and below */
