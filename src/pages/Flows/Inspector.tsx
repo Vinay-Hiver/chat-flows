@@ -97,7 +97,7 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onDup
                 setData({ agents: ids, mode: routeFor(ids) })
               }}>
                 <Radio value="agents" label="Assign to agents" />
-                <Radio value="unassigned" label="Leave unassigned" />
+                <Radio value="unassigned" label="Move to Unassigned queue" />
               </RadioGroup>
             </Section>
             {step.data.mode !== 'unassigned' && <AgentPicker label="Agents" value={step.data.agents ?? []} onChange={(ids) => setData({ agents: ids, mode: routeFor(ids) })} />}
