@@ -454,7 +454,7 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
         {s.type === 'aiAgent' && (
           <>
             {d.text?.trim() && <div className="fb-bubble">{d.text}</div>}
-            <div className="fb-line">Replies to the user and resolves what it can.</div>
+            <div className="fb-line">AI replies to the user and resolves what it can.</div>
             <EscalatesTo mode={d.mode} ids={d.agents ?? []} />
           </>
         )}

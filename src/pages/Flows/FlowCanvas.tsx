@@ -407,7 +407,7 @@ function StepCard({ step: s, x, y, selected, errors, warning, active, visited, d
         {s.type === 'condition' && <ConditionCard step={s} />}
         {s.type === 'aiAgent' && (
           <>
-            <div className="fb-line">Replies to the user and resolves what it can.</div>
+            <div className="fb-line">AI replies to the user and resolves what it can.</div>
             <EscalatesTo mode={d.mode} ids={d.agents ?? []} />
           </>
         )}
