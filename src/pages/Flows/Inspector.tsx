@@ -1,5 +1,5 @@
 // The right panel for the selected step. Every change applies straight away (no Save/Cancel inside the panel).
-import { Fragment, useRef, useState } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Icon } from '../../icons/Icon'
 import { Button } from '../../components/Button'
@@ -80,9 +80,9 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onDup
         {step.type === 'assign' && (
           <>
             <HandoverMessage value={step.data.text} placeholder="Connecting you to our team. We usually reply within 5 minutes." onChange={(text) => setData({ text })} />
-            <AgentPicker label="Send the chat to" value={step.data.agents ?? []} onChange={(ids) => setData({ agents: ids, mode: routeFor(ids) })} />
+            <AgentPicker label="Assign the chat to" value={step.data.agents ?? []} onChange={(ids) => setData({ agents: ids, mode: routeFor(ids) })} />
             {/* PRD §7: assignment respects the inbox's per-agent limit */}
-            <p className="fb-help">With more than one agent, chats go round robin. Agents at their chat limit are skipped. Limits are set in Chat-Support › Auto Assignment.</p>
+            <p className="fb-help">With more than one agent, chats go round robin. Agents at their chat limit are skipped. Limits are set in Chat-Support<span className="fb-crumb-sep">›</span>Auto Assignment.</p>
           </>
         )}
 
@@ -101,7 +101,7 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onDup
               </RadioGroup>
             </Section>
             {step.data.mode !== 'unassigned' && <AgentPicker label="Agents" value={step.data.agents ?? []} onChange={(ids) => setData({ agents: ids, mode: routeFor(ids) })} />}
-            {step.data.mode !== 'unassigned' && <p className="fb-help">Agents at their chat limit are skipped. Limits are set in Chat-Support › Auto Assignment.</p>}
+            {step.data.mode !== 'unassigned' && <p className="fb-help">Agents at their chat limit are skipped. Limits are set in Chat-Support<span className="fb-crumb-sep">›</span>Auto Assignment.</p>}
           </>
         )}
 
@@ -407,24 +407,75 @@ function HandoverMessage({ value, placeholder, onChange }: { value?: string; pla
   return <Textarea label="Message before handing over (optional)" fullWidth rows={3} maxLength={1000} showCount placeholder={placeholder} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
 }
 
+const ALL = '__all'
+
+/** Agents as a dropdown field: "All agents" when everyone is picked, otherwise as many name chips as fit the field's width, then "+X more". */
 function AgentPicker({ label, value, onChange }: { label: string; value: string[]; onChange: (ids: string[]) => void }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
-  const picked = value.map(agentById).filter(Boolean)
-  const options = agents.map((a) => ({ value: a.id, label: a.name, color: a.color, showStatus: true, status: a.online ? 'online' as const : 'offline' as const, description: a.online ? 'Available' : 'Away' }))
+  const picked = agents.filter((a) => value.includes(a.id))
+  const all = picked.length === agents.length
+  const options = [
+    { value: ALL, label: 'All agents' },
+    ...agents.map((a) => ({ value: a.id, label: a.name })),
+  ]
+  // Ticking "All agents" picks everyone; unticking it clears the list.
+  const change = (next: string[]) => {
+    const hadAll = all
+    const wantsAll = next.includes(ALL)
+    const ids = next.filter((v) => v !== ALL)
+    if (wantsAll && !hadAll) onChange(agents.map((a) => a.id))
+    else if (!wantsAll && hadAll && ids.length === agents.length) onChange([])
+    else onChange(ids)
+  }
+  // How many chips fit: every chip is drawn once, hidden, to measure it; re-counted when the field resizes.
+  const measure = useRef<HTMLSpanElement>(null)
+  const [shown, setShown] = useState(picked.length)
+  const pickedKey = picked.map((a) => a.id).join()
+  useLayoutEffect(() => {
+    const box = ref.current?.querySelector<HTMLElement>('.hot-field__box')
+    const m = measure.current
+    if (!box || !m) return
+    const fit = () => {
+      const cs = getComputedStyle(box)
+      const affixes = box.querySelectorAll<HTMLElement>(':scope > .hot-field__affix')
+      const suffix = affixes[affixes.length - 1]?.offsetWidth ?? 0
+      const boxGap = parseFloat(cs.columnGap) || 0
+      const room = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - suffix - boxGap * 2
+      const chipGap = parseFloat(getComputedStyle(m).columnGap) || 0
+      const widths = [...m.children].map((c) => (c as HTMLElement).offsetWidth)
+      const more = widths.pop() ?? 0
+      let n = widths.length
+      const width = (k: number) => widths.slice(0, k).reduce((a, w) => a + w + chipGap, 0) + (k < widths.length ? more : -chipGap)
+      while (n > 1 && width(n) > room) n--
+      setShown(n)
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(box)
+    return () => ro.disconnect()
+  }, [pickedKey])
+  const chip = (a: (typeof agents)[number]) => <Tag key={a.id}>{a.name}</Tag>
+  const chips = !all && picked.length > 0 && (
+    <span className="fb-agents__chips">
+      {picked.slice(0, shown).map(chip)}
+      {picked.length > shown && <Tag>+{picked.length - shown} more</Tag>}
+    </span>
+  )
   return (
-    <Section label={label}>
-      <div ref={ref}>
-        <Button variant="secondary" size="sm" iconLeft={<Icon name="team" size={16} />} onClick={() => setOpen((o) => !o)}>Choose agents</Button>
-      </div>
-      {picked.length > 0 && (
-        <div className="fb-tags">
-          {picked.map((a) => <Tag key={a!.id} onRemove={() => onChange(value.filter((x) => x !== a!.id))} removeLabel={`Remove ${a!.name}`}>{a!.name}</Tag>)}
-        </div>
-      )}
-      <Popover open={open} onClose={() => setOpen(false)} anchorRef={ref}>
-        <Dropdown variant="checkbox" searchable options={options} value={value} onChange={(v) => onChange(v as string[])} />
+    <div ref={ref} className="fb-select fb-agents">
+      <Input
+        label={label} fullWidth readOnly
+        value={all ? 'All agents' : ''} placeholder={picked.length ? '' : 'Choose agents'}
+        prefix={chips || undefined}
+        suffix={<Icon name="chevrondown" size={16} />}
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') { e.preventDefault(); setOpen(true) } }}
+      />
+      {!all && <span ref={measure} className="fb-agents__chips fb-agents__measure" aria-hidden="true">{picked.map(chip)}<Tag>+{picked.length} more</Tag></span>}
+      <Popover open={open} onClose={() => setOpen(false)} anchorRef={ref} matchAnchorWidth className="fb-select-pop">
+        <Dropdown variant="checkbox" searchable searchPlaceholder="Search agents" options={options} value={all ? [ALL, ...value] : value} onChange={(v) => change(v as string[])} />
       </Popover>
-    </Section>
+    </div>
   )
 }

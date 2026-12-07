@@ -440,5 +440,14 @@
 .fb-picker__item:has(.fb-picker__text) { align-items: flex-start; }
 /* Select fields: the menu is as wide as the field */
 .fb-select-pop .hot-dropdown { width: 100%; }
+/* Agents field: chips sit where the text would; the empty text box only takes clicks. */
+.fb-agents .hot-field__box { cursor: pointer; }
+.fb-agents__chips { display: inline-flex; align-items: center; gap: var(--spacing15); min-width: 0; overflow: hidden; }
+.fb-agents__chips .hot-tag { flex: none; background: var(--slateSurfaceSlate150); }
+.fb-agents { position: relative; }
+.fb-agents__measure { position: absolute; top: 0; left: 0; visibility: hidden; pointer-events: none; overflow: visible; }
 .fb-level-mark { display: inline-flex; color: var(--slateIconsDisabled); transition: color 120ms ease; }
 .fb-level-mark:hover { color: var(--slateIconsActive); }
+
+/* Breadcrumb arrow in help text, e.g. Chat-Support › Auto Assignment */
+.fb-crumb-sep { margin: 0 var(--spacing15); }
