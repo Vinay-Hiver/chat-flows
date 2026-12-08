@@ -24,7 +24,7 @@ export type CustomField = {
   availability?: { ticketsOnly: boolean; ticketForms: boolean; webForms: boolean }
   /** Made from a Buttons step's buttons: its options follow that step's labels. */
   sourceStep?: string
-  /** A Contact or Account field from Customers: flows only read it (conditions), never save into it. */
+  /** A Contact or Account field from Customers. Conditions read both; steps may save only into Contact fields. */
   level?: 'contact' | 'account'
 }
 
@@ -40,8 +40,10 @@ export const customFields: CustomField[] = [
   { id: 'reason', label: 'Reason for contact', type: 'dropdown', options: ['Billing', 'Refund', 'Existing project', 'New installation', 'Something else'], scope: 'Chat' },
 ]
 /**
- * Contact and Account fields (Customers › Manage fields), read-only in flows: conditions can branch on them, but
- * "Save the answer to a custom field" never lists them. Their ids are "contact.role", "account.plan" and so on.
+ * Contact and Account fields (Customers › Manage fields). Conditions can branch on them all. A step can save an answer into a
+ * Contact field the admin picks (the builder warns on Yes or No fields like VIP); Account fields are never filled by flows.
+ * By default a value the record already has is kept. Their ids are "contact.role", "account.plan" and so on.
+ * New fields made on the fly are always conversation fields, never Contact or Account.
  * Built-in identity fields (name, email, phone, account, domain) aren't offered.
  */
 const toFlowField = (level: 'contact' | 'account') => (f: CustomerField): CustomField => ({
@@ -53,6 +55,8 @@ export const customerFields: CustomField[] = [
   ...CONTACT_FIELDS.filter((f) => !f.system).map(toFlowField('contact')),
   ...ACCOUNT_FIELDS.filter((f) => !f.system).map(toFlowField('account')),
 ]
+/** Customer fields a step may save into: Contact fields only (built-in ones aren't listed at all). Account fields stay read-only. */
+export const flowWritable = (f?: CustomField) => f?.level === 'contact'
 export const fieldById = (id?: string) => customFields.find((f) => f.id === id) ?? customerFields.find((f) => f.id === id)
 /** Everything a condition can check, in one flat list sorted A to Z. Same names: the conversation field, then Contact, then Account. */
 const LEVEL_ORDER = { none: 0, contact: 1, account: 2 }
@@ -144,6 +148,10 @@ export type StepData = {
   text?: string
   /** Custom field the answer is saved to (Buttons, Question). */
   saveTo?: string
+  /** Saving to a Contact or Account field: replace a value the record already has. Default off: only an empty field is filled. */
+  overwrite?: boolean
+  /** Question saving to a Contact or Account field: don't ask when the record already has a value. */
+  skipIfKnown?: boolean
   /** Condition: the first rule lives here; any further rules are in `more`, combined by `match`. */
   field?: string
   op?: Operator
@@ -427,6 +435,8 @@ export function validate(g: Graph): Issue[] {
       }
     }
     const d = s.data
+    // Account fields are read-only in flows.
+    if (fieldById(d.saveTo)?.level === 'account') issues.push({ stepId: s.id, severity: 'error', message: 'Chat flows can’t save into Account fields. Pick another field for the answer.' })
     if (s.type === 'question' && !d.text?.trim()) issues.push({ stepId: s.id, severity: 'error', message: `${stepMeta[s.type].label} text is empty.` })
     if (s.type === 'buttons') {
       if (!d.text?.trim()) issues.push({ stepId: s.id, severity: 'error', message: 'The question above the buttons is empty.' })
@@ -435,7 +445,7 @@ export function validate(g: Graph): Issue[] {
       const labels = opts.map((o) => o.label.trim().toLowerCase()).filter(Boolean)
       if (new Set(labels).size !== labels.length) issues.push({ stepId: s.id, severity: 'error', message: 'Two buttons have the same label.' })
       const f = fieldById(d.saveTo)
-      if (f?.type === 'dropdown') {
+      if (f?.type === 'dropdown' || f?.type === 'yesno') {
         const missing = opts.filter((o) => !f.options!.some((x) => x.toLowerCase() === o.label.trim().toLowerCase()))
         if (missing.length) issues.push({ stepId: s.id, severity: 'warning', message: `“${missing.map((m) => m.label).join('”, “')}” isn’t an option of ${f.label}, so that answer won’t be saved.` })
       }

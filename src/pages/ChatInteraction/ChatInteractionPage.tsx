@@ -9,7 +9,8 @@ import { ME, addLiveMessage, createLiveChat, readLiveChats, subscribeLiveChats, 
 import type { LiveChat, LiveMessage } from '../Conversations/liveChats'
 import { setChatField, resetChatFields } from '../Conversations/chatFields'
 import { loadFlowTest } from '../Flows/flowTest'
-import { defaultVisitor } from '../Flows/TestPanel'
+import { knownChatValues } from '../Flows/TestPanel'
+import { contactByEmail, customerValues, saveContactValue } from '../Customers/customerFields'
 import { buttonLabel, fieldById, matchOption, pickOut, replaceCustomFields, stepById } from '../Flows/model'
 import type { Out, Step } from '../Flows/model'
 import '../WidgetDesign/WidgetDesignPage.css'
@@ -30,8 +31,12 @@ import './ChatInteractionPage.css'
 const FLOW = new URLSearchParams(window.location.search).has('flow') ? loadFlowTest() : null
 // The flow's fields (including ones made on the fly in the builder) come from the Flows tab.
 if (FLOW) replaceCustomFields(FLOW.fields)
-/** What Omni already knows about this test user: conditions read it, and the chat's custom fields start with it. */
-const KNOWN = Object.fromEntries(Object.entries(defaultVisitor.values).filter(([, v]) => v.trim()))
+/** What Omni knows about the user before the flow starts: the conversation fields the sample flows read, plus the
+ *  Contact and Account whose email matches the pre-chat form's (none for an unknown email). */
+const knownFor = (email: string) => {
+  const contact = contactByEmail(email)
+  return { contact, values: { ...knownChatValues, ...(contact ? customerValues(contact) : {}) } }
+}
 
 const DEFAULT_LOGO = '/widget/logo-placeholder.svg'
 const HUMAN = { name: ME.name, avatar: '/widget/avatar-3.png' }
@@ -107,7 +112,7 @@ export function ChatInteractionPage() {
   const transcript = useRef<LiveMessage[]>([])
   const agentSeen = useRef(0)
   // The running flow: what it knows, and the step waiting for the visitor (a confirm is "Did you mean …?").
-  const flow = useRef<{ values: Record<string, string>; waiting: null | { stepId: string; type: 'buttons' | 'question' | 'confirm'; misses: number; outId?: string; choices?: Choice[] } } | null>(null)
+  const flow = useRef<{ values: Record<string, string>; /** Known before the flow: conversation fields, the matched Contact and Account. */ known: Record<string, string>; contactId?: string; waiting: null | { stepId: string; type: 'buttons' | 'question' | 'confirm'; misses: number; outId?: string; choices?: Choice[] } } | null>(null)
   const [flowWait, setFlowWait] = useState<{ stepId: string; type: string } | null>(null)
 
   const later = (ms: number, fn: () => void) => { timers.current.push(window.setTimeout(fn, ms)) }
@@ -144,7 +149,7 @@ export function ChatInteractionPage() {
     chatId.current = `live-${Date.now()}`
     createLiveChat({ id: chatId.current, name: visitor ?? name.trim(), email: email.trim(), view: 'bot', assignee: 'none', messages: transcript.current })
     // A flow test: the chat's custom fields start with what's known about the user, plus anything the flow saved so far.
-    if (flow.current) resetChatFields(chatId.current, { ...KNOWN, ...flow.current.values })
+    if (flow.current) resetChatFields(chatId.current, { ...flow.current.known, ...flow.current.values })
   }
 
   // John Cole's replies from Conversations.
@@ -190,8 +195,20 @@ export function ChatInteractionPage() {
   }
   const saveAnswer = (st: Step, value: string) => {
     const f = fieldById(st.data.saveTo)
-    if (!f || !flow.current) return
-    flow.current.values[f.id] = value
+    const fl = flow.current
+    if (!f || !fl) return
+    if (f.level) {
+      // Contact fields: only into the matched contact, only fields customers may edit, and a value it already has stays
+      // unless the step replaces it. Account fields are never written. The saved value lands in Customers too.
+      if (f.level !== 'contact' || !fl.contactId) return
+      if (fl.known[f.id]?.trim() && !st.data.overwrite) return
+      const saved = saveContactValue(fl.contactId, f.id.slice('contact.'.length), value)
+      if (saved === undefined) return
+      fl.known[f.id] = saved
+      if (chatId.current) setChatField(chatId.current, f.id, saved)
+      return
+    }
+    fl.values[f.id] = value
     if (chatId.current) setChatField(chatId.current, f.id, value)
   }
   /** Runs one step of the flow; a path that leads nowhere goes to the support team. */
@@ -208,12 +225,16 @@ export function ChatInteractionPage() {
         reply('bot', [{ text: d.text?.trim() || 'Please pick one:', choices }], 900)
         break
       }
-      case 'question':
+      case 'question': {
+        // "Skip when known": the contact already has a value for the field, so the question isn't asked.
+        const f = fieldById(d.saveTo)
+        if (f?.level && d.skipIfKnown && flow.current.known[f.id]?.trim()) { runStep(st.outs[0]?.to); break }
         wait({ stepId: st.id, type: 'question', misses: 0 })
         reply('bot', [{ text: d.text?.trim() || 'Please type your answer.' }], 900)
         break
+      }
       case 'condition': {
-        const values = { ...KNOWN, ...flow.current.values }
+        const values = { ...flow.current.known, ...flow.current.values }
         runStep(st.outs[pickOut(st, { loggedIn: true, values })]?.to)
         break
       }
@@ -320,7 +341,8 @@ export function ChatInteractionPage() {
     setStage('chat')
     // Testing a flow: the flow runs first, from its Start step.
     if (graph) {
-      flow.current = { values: {}, waiting: null }
+      const { contact, values: known } = knownFor(email)
+      flow.current = { values: {}, known, contactId: contact?.id, waiting: null }
       setFlowWait(null)
       // The chat shows up in Conversations straight away, so the agent can follow the flow as it runs.
       openInHiver()

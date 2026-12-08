@@ -11,11 +11,12 @@ import { Dropdown } from '../../components/Dropdown'
 import type { DropdownOption } from '../../components/Dropdown/Dropdown'
 import { Radio, RadioGroup } from '../../components/Radio'
 import { Tag } from '../../components/Tag'
+import { Checkbox } from '../../components/Checkbox'
 import { ListIcon, ListItem } from '../../components/List'
 import { Tooltip } from '../../components/Tooltip'
 import { CustomFieldSheet } from './CustomFieldForm'
 import { SortableList, SortableRow } from './Sortable'
-import { activeFields, conditionFields, fieldLabel, hasNamesake, agents, agentById, describeCondition, fieldById, fieldTypeIcon, fieldTypeLabel, fromRules, MAX_RULES, needsValue, operatorLabel, operatorsFor, routeFor, rulesOf, stepMeta, uid, useCustomFields, buttonLabel, branchesOf } from './model'
+import { activeFields, conditionFields, customerFields, flowWritable, fieldLabel, hasNamesake, agents, agentById, describeCondition, fieldById, fieldTypeIcon, fieldTypeLabel, fromRules, MAX_RULES, needsValue, operatorLabel, operatorsFor, routeFor, rulesOf, stepMeta, uid, useCustomFields, buttonLabel, branchesOf } from './model'
 import type { Branch, CustomField, FieldType, Issue, Operator, Rule, Step, StepData } from './model'
 
 type Props = {
@@ -70,7 +71,7 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onDup
         {step.type === 'question' && (
           <>
             <Textarea label="Question" fullWidth rows={3} maxLength={1000} showCount placeholder="What’s your account number?" value={step.data.text ?? ''} onChange={(e) => setData({ text: e.target.value })} />
-            <SaveToField value={step.data.saveTo} types={['text', 'number', 'date']} onChange={(saveTo) => setData({ saveTo })} />
+            <SaveToField data={step.data} types={['text', 'number', 'date', 'url']} canSkip setData={setData} />
           </>
         )}
 
@@ -187,7 +188,7 @@ function ButtonsEditor({ step, onChange, onRemoveOut, setData }: { step: Step; o
           )}
         </div>
       </Section>
-      <SaveToField value={step.data.saveTo} types={['text', 'dropdown']} onChange={(saveTo) => setData({ saveTo })} />
+      <SaveToField data={step.data} types={['text', 'dropdown', 'yesno']} setData={setData} />
     </>
   )
 }
@@ -344,12 +345,23 @@ function RuleBox({ rule: r, canRemove, used, usedUp, onChange, onRemove, onDupli
 
 // ---------- Shared fields ----------
 
-function SaveToField({ value, types, onChange }: { value?: string; types: FieldType[]; onChange: (v: string | undefined) => void }) {
+/** Where a Buttons or Question answer goes: a conversation field, or a Contact field (a warning shows on Yes or No ones).
+ *  A value the contact already has is kept unless the admin chooses to replace it. */
+function SaveToField({ data, types, canSkip, setData }: { data: StepData; types: FieldType[]; /** Question only: offer "skip when known". */ canSkip?: boolean; setData: (p: Partial<StepData>) => void }) {
   useCustomFields()
   const [creating, setCreating] = useState<HTMLElement | null>(null)
   const anchor = useRef<HTMLDivElement>(null)
-  // List matching field types, plus the currently selected field so it never disappears.
-  const list = activeFields().filter((c) => types.includes(c.type) || c.id === value)
+  const value = data.saveTo
+  // Matching conversation fields, then Contact fields (marked), plus the current field so it never disappears.
+  // Account fields are never offered.
+  const list = [...activeFields(), ...customerFields.filter(flowWritable)].filter((c) => types.includes(c.type) || c.id === value)
+  const current = fieldById(value)
+  const level = current?.level
+  const pick = (v: string) => {
+    const f = fieldById(v)
+    // Overwrite rules only apply to Contact and Account fields.
+    setData({ saveTo: v === 'none' ? undefined : v, ...(f?.level ? {} : { overwrite: undefined, skipIfKnown: undefined }) })
+  }
   const open = () => setCreating(anchor.current?.closest<HTMLElement>('.fb-panel') ?? document.body)
   return (
     <Section label="Save the answer to a custom field">
@@ -357,25 +369,48 @@ function SaveToField({ value, types, onChange }: { value?: string; types: FieldT
         placeholder="Don’t save" value={value ?? 'none'}
         options={[
           { value: 'none', label: 'Don’t save', icon: 'close', iconBackground: true },
-          ...list.map((c) => ({ value: c.id, label: c.label, icon: fieldTypeIcon[c.type], iconBackground: true })),
+          ...list.map((c) => ({ ...saveOption(c), iconBackground: true })),
         ]}
+        valueLabel={current?.level ? `${current.level === 'account' ? 'Account' : 'Contact'} ${current.label}` : undefined}
         searchable searchPlaceholder="Search custom fields"
-        onChange={(v) => onChange(v === 'none' ? undefined : v)}
+        onChange={pick}
         footer={(close) => (
           <ListItem compact label="Create a new custom field" leading={<ListIcon name="add" background />} onClick={() => { close(); open() }} />
         )}
       />
+      {level && (
+        <div className="fb-save-rules">
+          {/* Yes or No fields (VIP, Strategic) are usually set by the team, not the user. */}
+          {current?.type === 'yesno' && (
+            <div className="fb-issue is-warning"><Icon name="alerttriangle" size={14} /><span>Fields like this are usually decided by your team. Check that users should set this themselves.</span></div>
+          )}
+          <p className="fb-help">Saved to the user’s contact record. Users with no contact record aren’t saved.</p>
+          <RadioGroup name={`overwrite-${value}`} label="If this field already has a value" value={data.overwrite ? 'replace' : 'keep'} onChange={(v) => setData({ overwrite: v === 'replace' || undefined })}>
+            <Radio value="keep" label="Keep the current value" />
+            <Radio value="replace" label="Replace with the new answer" />
+          </RadioGroup>
+          {canSkip && <Checkbox label="Skip this question when the field already has a value" checked={!!data.skipIfKnown} onChange={(e) => setData({ skipIfKnown: e.target.checked || undefined })} />}
+        </div>
+      )}
       {/* A field made here also lands in Chat-Support › Custom fields; this step then saves into it. */}
       <div ref={anchor} hidden />
       {creating && (
         <CustomFieldSheet
           container={creating}
-          onClose={() => setCreating(null)} onCreated={(f) => { setCreating(null); onChange(f.id) }}
+          onClose={() => setCreating(null)} onCreated={(f) => { setCreating(null); pick(f.id) }}
         />
       )}
     </Section>
   )
 }
+
+/** In "Save the answer", Contact fields always carry their mark: saving there changes the user's record. */
+const saveOption = (c: CustomField): DropdownOption => ({
+  value: c.id, label: c.label, icon: fieldTypeIcon[c.type],
+  end: c.level
+    ? <Tooltip portal placement="left" content={LEVEL_MARK[c.level].tip}><span className="fb-level-mark" aria-label={LEVEL_MARK[c.level].tip}><Icon name={LEVEL_MARK[c.level].icon} size={14} /></span></Tooltip>
+    : undefined,
+})
 
 export function SelectField({ label, placeholder, value, options, onChange, searchable, searchPlaceholder, autoFocusSearch, footer, valueLabel }: { label?: string; placeholder?: string; value?: string; options: DropdownOption[]; onChange: (v: string) => void; searchable?: boolean; searchPlaceholder?: string; autoFocusSearch?: boolean; /** Text in the closed field, when it should say more than the option's label. */ valueLabel?: string; /** A row pinned under the list (it doesn't scroll); called with a close() for the menu. */ footer?: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false)

@@ -9,6 +9,7 @@ import { Button } from '../../components/Button'
 import { Input } from '../../components/Input'
 import { Switch } from '../../components/Switch'
 import { SelectField } from './Inspector'
+import { contactByEmail, customerValues } from '../Customers/customerFields'
 import { agentById, customFields, describeCondition, fieldLabel, describeRoute, evaluate, fieldById, firstName, matchOption, rulesOf, stepById, branchesOf, conditionOutName, pickOut } from './model'
 import type { Graph, Out, Step, Visitor } from './model'
 import type { TestTrace } from './FlowCanvas'
@@ -43,12 +44,11 @@ type Props = {
   onSaved?: (fieldId: string, value: string) => void
 }
 
-/** What Omni already knows about the test user: conditions read these, and the chat's custom fields start with them. */
-export const defaultVisitor: Visitor = { loggedIn: true, values: { customerType: 'Contractor', plan: 'Pro', mrr: '1200', accountNumber: '', renewalDate: '2027-02-01', reason: '', country: 'India', topic: '',
-  // The test user's Contact (Priya Nair) and Account (Rivermill Plastics), as Customers has them.
-  'contact.role': 'Decision maker', 'contact.department': 'Operations', 'contact.vip': 'Yes', 'contact.language': 'English', 'contact.country': 'USA', 'contact.customerSince': '2024-02-12',
-  'account.plan': 'Growth', 'account.owner': 'Meera Iyer', 'account.mrr': '1100', 'account.seats': '25', 'account.renewal': '2026-12-10', 'account.industry': 'Manufacturing', 'account.country': 'USA', 'account.strategic': 'No', 'account.csRep': 'Meera Iyer',
-} }
+/** Conversation custom fields the sample flows read (Plan, MRR…), as Omni knows them for a returning user. */
+export const knownChatValues: Record<string, string> = { customerType: 'Contractor', plan: 'Pro', mrr: '1200', renewalDate: '2027-02-01', country: 'India' }
+/** The builder's test user: Priya Nair (priya@rivermill.com), with her Contact and Account as Customers has them now. */
+export const TEST_EMAIL = 'priya@rivermill.com'
+export const defaultVisitor: Visitor = { loggedIn: true, values: { ...knownChatValues, ...customerValues(contactByEmail(TEST_EMAIL)!) } }
 
 export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, onClose, onRestart, onLog, onStart, onSaved }: Props) {
   const [visitor, setVisitor] = useState<Visitor>(defaultVisitor)
@@ -111,10 +111,18 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
         push({ kind: 'bot', text: d.text?.trim() || '(no question)' }, { kind: 'choices', stepId: s.id, options: s.outs.filter((o) => !o.fallback) })
         setWaiting({ stepId: s.id, type: 'buttons', misses: 0 })
         break
-      case 'question':
+      case 'question': {
+        // "Skip when known": the user's Contact or Account already has a value for the field.
+        const f = fieldById(d.saveTo)
+        if (f?.level && d.skipIfKnown && r.known.has(f.id)) {
+          push({ kind: 'system', tone: 'info', text: 'Question skipped', detail: `${fieldLabel(f)} is already ${r.values[f.id]}` })
+          follow(s, s.outs[0])
+          break
+        }
         push({ kind: 'bot', text: d.text?.trim() || '(empty question)' })
         setWaiting({ stepId: s.id, type: 'question', misses: 0 })
         break
+      }
       case 'condition': {
         // Only fields Omni knows (or the flow collected) count; the rest make their rule not met.
         const knownValues = Object.fromEntries(Object.entries(r.values).filter(([k]) => r.known.has(k)))
@@ -189,7 +197,17 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
     r.answers.push({ q: s.data.text?.trim() || label, a: value })
     r.path.push(value)
     const f = fieldById(s.data.saveTo)
-    if (f) { r.values[f.id] = value; r.known.add(f.id); onSaved?.(f.id, value) }
+    if (!f) return
+    // A Contact or Account field the record already fills keeps its value, unless the step replaces it.
+    if (f.level === 'account') {
+      push({ kind: 'system', tone: 'info', text: `${fieldLabel(f)} not saved`, detail: 'Chat flows can’t save into Account fields' })
+      return
+    }
+    if (f.level && r.known.has(f.id) && !s.data.overwrite) {
+      push({ kind: 'system', tone: 'info', text: `${fieldLabel(f)} kept`, detail: `The ${f.level} already has ${r.values[f.id]}, so the answer wasn’t saved` })
+      return
+    }
+    r.values[f.id] = value; r.known.add(f.id); onSaved?.(f.id, value)
   }
 
   const YES: Out = { id: '__yes', label: 'Yes', to: null }
