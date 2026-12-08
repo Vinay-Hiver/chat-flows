@@ -22,7 +22,7 @@ export function ManageFields({ object, onBack }: { object: 'account' | 'contact'
     { key: 'description', header: 'Description', width: '28%', render: (f) => f.description ?? <span className="cust-muted">---</span> },
     { key: 'source', header: 'Data source', width: '16%', render: () => <span className="cust-source"><span className="cust-source__logo"><HiverLogo /></span>Hiver</span> },
     {
-      key: 'show', header: 'Show in conversations',
+      key: 'show', header: 'Show in conversations', align: 'center',
       render: (f) => <Checkbox checked={f.show} disabled={f.system} aria-label={`Show ${f.label} in conversations`} onChange={(e) => setShow(f.id, e.target.checked)} />,
     },
   ]

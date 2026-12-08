@@ -451,3 +451,6 @@
 
 /* Breadcrumb arrow in help text, e.g. Chat-Support › Auto Assignment */
 .fb-crumb-sep { margin: 0 var(--spacing15); }
+
+/* Save to a Contact or Account field: where it goes, and what happens to a value the record already has */
+.fb-save-rules { display: flex; flex-direction: column; gap: var(--spacing3); margin-top: var(--spacing2); }

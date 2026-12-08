@@ -1,5 +1,6 @@
 // Contact and Account fields (Customers › Manage account / contact fields), and each record's values.
 // Workspace-wide, unlike conversation custom fields, which belong to one inbox.
+import { ACCOUNTS, CONTACTS } from '../Nps/data'
 import type { Account, Contact } from '../Nps/data'
 
 export type CustomerFieldType = 'Text' | 'URL' | 'Number' | 'Date' | 'Dropdown' | 'Yes or No'
@@ -43,6 +44,65 @@ export const CONTACT_FIELDS: CustomerField[] = [
   { id: 'linkedin', label: 'LinkedIn', type: 'URL', show: false },
 ]
 
+// ---------- Edits that outlive the tab ----------
+// Values chat flows save into contacts are kept in localStorage, so the chat widget (Flows › Test flow opens it in a
+// new tab) and Customers see the same records.
+const STORE = 'hot-customer-edits'
+type Edits = { contacts: Record<string, Record<string, string>> }
+const readEdits = (): Edits => {
+  try { return { contacts: {}, ...JSON.parse(localStorage.getItem(STORE) ?? '{}') } } catch { return { contacts: {} } }
+}
+const writeEdits = (e: Edits) => { try { localStorage.setItem(STORE, JSON.stringify(e)) } catch { /* storage full: the edit lasts until reload */ } }
+/** The contact whose email matches (the pre-chat form's email), if Customers has one. */
+export const contactByEmail = (email?: string) => {
+  const e = email?.trim().toLowerCase()
+  return e ? CONTACTS.find((c) => c.email.toLowerCase() === e) : undefined
+}
+
+// Customers shows dates as DD-MM-YYYY and money as "$1,100"; flows compare YYYY-MM-DD dates and plain numbers.
+const toFlowValue = (type: CustomerFieldType, v: string) => {
+  if (type === 'Date') { const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(v); return m ? `${m[3]}-${m[2]}-${m[1]}` : v }
+  if (type === 'Number') return v.replace(/[^\d.-]/g, '')
+  return v
+}
+const fromFlowValue = (type: CustomerFieldType, v: string) => {
+  if (type === 'Date') { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); return m ? `${m[3]}-${m[2]}-${m[1]}` : v }
+  return v
+}
+
+/** What Hiver knows about this contact and their account, keyed as flows read them: "contact.role", "account.plan". */
+export function customerValues(c: Contact): Record<string, string> {
+  const out: Record<string, string> = {}
+  const account = c.accountId ? ACCOUNTS.find((a) => a.id === c.accountId) : undefined
+  const cv = contactValues(c, account?.name)
+  for (const f of CONTACT_FIELDS) if (!f.system && cv[f.id]?.trim()) out[`contact.${f.id}`] = toFlowValue(f.type, cv[f.id]!)
+  if (account) {
+    const av = accountValues(account)
+    for (const f of ACCOUNT_FIELDS) if (!f.system && av[f.id]?.trim()) out[`account.${f.id}`] = toFlowValue(f.type, av[f.id]!)
+  }
+  return out
+}
+
+/**
+ * A chat flow saves an answer into a contact field (never a built-in one). Dropdowns and Yes or No only take one
+ * of their options. Returns the value as stored, or undefined when nothing was saved.
+ */
+export function saveContactValue(contactId: string, fieldId: string, value: string): string | undefined {
+  const f = CONTACT_FIELDS.find((x) => x.id === fieldId)
+  if (!f || f.system) return undefined
+  let v = value.trim()
+  if (!v) return undefined
+  if (f.options || f.type === 'Yes or No') {
+    const opt = (f.type === 'Yes or No' ? ['Yes', 'No'] : f.options!).find((o) => o.toLowerCase() === v.toLowerCase())
+    if (!opt) return undefined
+    v = opt
+  }
+  const e = readEdits()
+  e.contacts[contactId] = { ...e.contacts[contactId], [fieldId]: fromFlowValue(f.type, v) }
+  writeEdits(e)
+  return toFlowValue(f.type, fromFlowValue(f.type, v))
+}
+
 /** Values of the account fields that aren't on the Account record itself. */
 const ACCOUNT_EXTRA: Record<string, Record<string, string>> = {
   rivermill: { plan: 'Growth', seats: '25', industry: 'Manufacturing', strategic: 'No' },
@@ -84,4 +144,6 @@ export const accountValues = (a: Account): Record<string, string | undefined> =>
 })
 export const contactValues = (c: Contact, accountName?: string): Record<string, string | undefined> => ({
   name: c.name, email: c.email, phone: c.phone, account: accountName, country: c.country, ...CONTACT_EXTRA[c.id],
+  // What chat flows saved into this contact.
+  ...readEdits().contacts[c.id],
 })
