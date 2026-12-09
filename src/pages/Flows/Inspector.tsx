@@ -190,7 +190,7 @@ function ButtonsEditor({ step, onChange, onRemoveOut, setData }: { step: Step; o
           )}
         </div>
       </Section>
-      <SaveToField data={step.data} types={['text', 'dropdown', 'yesno']} setData={setData} />
+      <SaveToField data={step.data} types={['text', 'dropdown', 'yesno']} buttons={opts.map((o) => o.label)} setData={setData} />
     </>
   )
 }
@@ -349,14 +349,23 @@ function RuleBox({ rule: r, canRemove, used, usedUp, onChange, onRemove, onDupli
 
 /** Where a Buttons or Question answer goes: a conversation field, or a Contact field (a warning shows on Yes or No ones).
  *  A value the contact already has is kept unless the admin chooses to replace it. */
-function SaveToField({ data, types, canSkip, setData }: { data: StepData; types: FieldType[]; /** Question only: offer "skip when known". */ canSkip?: boolean; setData: (p: Partial<StepData>) => void }) {
+function SaveToField({ data, types, canSkip, buttons, setData }: { data: StepData; types: FieldType[]; /** Question only: offer "skip when known". */ canSkip?: boolean; /** Buttons only: the button labels, so fields that can't hold them are hidden. */ buttons?: string[]; setData: (p: Partial<StepData>) => void }) {
   useCustomFields()
   const [creating, setCreating] = useState<HTMLElement | null>(null)
   const anchor = useRef<HTMLDivElement>(null)
   const value = data.saveTo
   // Matching conversation fields, then Contact fields (marked), plus the current field so it never disappears.
   // Account fields are never offered.
-  const list = [...activeFields(), ...customerFields.filter(flowWritable)].filter((c) => types.includes(c.type) || c.id === value)
+  // With buttons, a Yes or No field shows only when the buttons are exactly Yes and No,
+  // and a Dropdown field only when every button is one of its options.
+  const labels = (buttons ?? []).map((b) => b.trim().toLowerCase()).filter(Boolean)
+  const fits = (c: CustomField) => {
+    if (!buttons || (c.type !== 'dropdown' && c.type !== 'yesno')) return true
+    const opts = (c.options ?? []).map((o) => o.toLowerCase())
+    if (!labels.length || !labels.every((l) => opts.includes(l))) return false
+    return c.type === 'dropdown' || opts.every((o) => labels.includes(o))
+  }
+  const list = [...activeFields(), ...customerFields.filter(flowWritable)].filter((c) => (types.includes(c.type) && fits(c)) || c.id === value)
   const current = fieldById(value)
   const level = current?.level
   const pick = (v: string) => {
