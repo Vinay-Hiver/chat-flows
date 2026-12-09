@@ -68,6 +68,10 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onDup
           </div>
         )}
 
+        {step.type === 'message' && (
+          <Textarea label="Message" fullWidth rows={4} maxLength={1000} showCount placeholder="Hi, how can we help you today?" value={step.data.text ?? ''} onChange={(e) => setData({ text: e.target.value })} />
+        )}
+
         {step.type === 'question' && (
           <>
             <Textarea label="Question" fullWidth rows={3} maxLength={1000} showCount placeholder="What’s your account number?" value={step.data.text ?? ''} onChange={(e) => setData({ text: e.target.value })} />
@@ -80,7 +84,6 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onDup
 
         {step.type === 'assign' && (
           <>
-            <HandoverMessage value={step.data.text} placeholder="Connecting you to our team. We usually reply within 5 minutes." onChange={(text) => setData({ text })} />
             <AgentPicker label="Assign the chat to" value={step.data.agents ?? []} onChange={(ids) => setData({ agents: ids, mode: routeFor(ids) })} />
             {/* PRD §7: assignment respects the inbox's per-agent limit */}
             <p className="fb-help">With more than one agent, chats go round robin. Agents at their chat limit are skipped. Limits are set in Chat-Support<span className="fb-crumb-sep">›</span>Auto Assignment.</p>
@@ -89,7 +92,6 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onDup
 
         {step.type === 'aiAgent' && (
           <>
-            <HandoverMessage value={step.data.text} placeholder="You’re chatting with our AI assistant. Ask for a person anytime." onChange={(text) => setData({ text })} />
             <Section label="If the AI agent hands over">
               <RadioGroup name={`handover-${step.id}`} value={step.data.mode === 'unassigned' ? 'unassigned' : 'agents'} onChange={(v) => {
                 if (v === 'unassigned') { setData({ mode: 'unassigned' }); return }
@@ -435,11 +437,6 @@ export function SelectField({ label, placeholder, value, options, onChange, sear
       </Popover>
     </div>
   )
-}
-
-/** Assign and AI agent: an optional message the user sees before the chat is handed over (replaces the Message block). */
-function HandoverMessage({ value, placeholder, onChange }: { value?: string; placeholder: string; onChange: (text: string) => void }) {
-  return <Textarea label="Message before handing over (optional)" fullWidth rows={3} maxLength={1000} showCount placeholder={placeholder} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
 }
 
 const ALL = '__all'

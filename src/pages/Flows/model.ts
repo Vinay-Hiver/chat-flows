@@ -137,7 +137,7 @@ export const firstName = (id: string) => agentById(id)?.name.split(' ')[0] ?? 'R
 
 // ---------- Steps ----------
 
-export type StepType = 'start' | 'buttons' | 'question' | 'condition' | 'aiAgent' | 'assign' | 'end'
+export type StepType = 'start' | 'message' | 'buttons' | 'question' | 'condition' | 'aiAgent' | 'assign' | 'end'
 export type RouteMode = 'one' | 'roundRobin' | 'unassigned'
 /** The agents picked set the mode: one agent gets every chat, more than one share them round robin. */
 export const routeFor = (ids: string[]): RouteMode => (ids.length === 1 ? 'one' : 'roundRobin')
@@ -193,6 +193,7 @@ export type Graph = { steps: Step[] }
 export type StepMeta = { label: string; /** Title on the canvas card when it differs from the short name. */ cardLabel?: string; icon: IconName; /** Pastel family for its colour chip. */ tone: string; description: string; ending?: boolean; group: 'talk' | 'logic' | 'end' }
 export const stepMeta: Record<StepType, StepMeta> = {
   start: { label: 'Start', icon: 'chatinbox', tone: 'primary', description: 'User opens chat', group: 'talk' },
+  message: { label: 'Message', icon: 'messagebubble', tone: 'pastelLightBlue', description: 'Send a message, then carry on', group: 'talk' },
   buttons: { label: 'Buttons', icon: 'bullet', tone: 'pastelViolet', description: 'Offer 2 to 8 choices, each with its own branch', group: 'talk' },
   question: { label: 'Question', icon: 'helpcircle', tone: 'pastelPurple', description: 'Ask for a typed answer and save it', group: 'talk' },
   condition: { label: 'Condition', icon: 'arrowssplit', tone: 'pastelOrange', description: 'Branch on plan, MRR or another field', group: 'logic' },
@@ -222,6 +223,7 @@ export function newStep(type: StepType, x = 0, y = 0): Step {
   const base = { id: uid(), type, x, y }
   switch (type) {
     case 'question': return { ...base, data: { text: '' }, outs: [{ id: uid('o'), label: 'After the answer', to: null }] }
+    case 'message': return { ...base, data: { text: '' }, outs: [{ id: uid('o'), label: 'Next', to: null }] }
     case 'buttons': return { ...base, data: { text: 'What can we help you with?' }, outs: [{ id: uid('o'), label: 'Button 1', to: null }, { id: uid('o'), label: 'Button 2', to: null }] }
     case 'condition': return { ...base, data: { op: 'is' }, outs: [{ id: uid('o'), label: 'If', to: null }, { id: uid('o'), label: 'Else', to: null }] }
     case 'aiAgent': return { ...base, data: { mode: 'unassigned', agents: [] }, outs: [] }
@@ -418,7 +420,7 @@ export type Issue = { stepId: string; outId?: string; severity: 'error' | 'warni
 export const stepTitle = (s: Step) => {
   if (s.type === 'start') return 'Start'
   const t = s.data.text?.trim()
-  if ((s.type === 'buttons' || s.type === 'question') && t) return t.length > 34 ? `${t.slice(0, 32)}…` : t
+  if ((s.type === 'message' || s.type === 'buttons' || s.type === 'question') && t) return t.length > 34 ? `${t.slice(0, 32)}…` : t
   if (s.type === 'condition' && s.data.field) return `If ${(() => { const f = fieldById(s.data.field); return f ? fieldLabel(f) : 'field' })()}`
   return stepMeta[s.type].label
 }
@@ -437,7 +439,7 @@ export function validate(g: Graph): Issue[] {
     const d = s.data
     // Account fields are read-only in flows.
     if (fieldById(d.saveTo)?.level === 'account') issues.push({ stepId: s.id, severity: 'error', message: 'Chat flows can’t save into Account fields. Pick another field for the answer.' })
-    if (s.type === 'question' && !d.text?.trim()) issues.push({ stepId: s.id, severity: 'error', message: `${stepMeta[s.type].label} text is empty.` })
+    if ((s.type === 'message' || s.type === 'question') && !d.text?.trim()) issues.push({ stepId: s.id, severity: 'error', message: `${stepMeta[s.type].label} text is empty.` })
     if (s.type === 'buttons') {
       if (!d.text?.trim()) issues.push({ stepId: s.id, severity: 'error', message: 'The question above the buttons is empty.' })
       const opts = s.outs.filter((o) => !o.fallback)

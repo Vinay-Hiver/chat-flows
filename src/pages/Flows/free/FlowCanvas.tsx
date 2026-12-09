@@ -437,8 +437,8 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
         ) : warning ? <Tooltip content="Check the saved field" portal><span className="fb-step__warn"><Icon name="alerttriangle" size={14} /></span></Tooltip> : null}
       </div>
       <div className="fb-step__body">
-        {(s.type === 'buttons' || s.type === 'question') && (
-          d.text?.trim() ? <div className="fb-bubble">{d.text}</div> : <div className="fb-bubble is-empty">Write a question…</div>
+        {(s.type === 'message' || s.type === 'buttons' || s.type === 'question') && (
+          d.text?.trim() ? <div className="fb-bubble">{d.text}</div> : <div className="fb-bubble is-empty">{s.type === 'message' ? 'Write a message…' : 'Write a question…'}</div>
         )}
         {/* Condition (Figma 37:1253): a box per branch; each box is an output with its connector on the card edge */}
         {s.type === 'condition' && (
@@ -453,14 +453,12 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
         )}
         {s.type === 'aiAgent' && (
           <>
-            {d.text?.trim() && <div className="fb-bubble">{d.text}</div>}
             <div className="fb-line">AI replies to the user and resolves what it can.</div>
             <EscalatesTo mode={d.mode} ids={d.agents ?? []} />
           </>
         )}
         {s.type === 'assign' && (
           <>
-            {d.text?.trim() && <div className="fb-bubble">{d.text}</div>}
             <div className="fb-line">Connects the user with an agent.</div>
             <AssignTo mode={d.mode} ids={d.agents ?? []} />
           </>

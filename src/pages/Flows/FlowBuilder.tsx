@@ -12,7 +12,7 @@ import type { PickerAnchor } from './BlockPicker'
 import { FlowCanvas } from './FlowCanvas'
 import type { AddTarget, CanvasApi, TestTrace } from './FlowCanvas'
 import { Inspector } from './Inspector'
-import { TestWidget } from './TestPanel'
+import { TestLauncher, TestWidget } from './TestPanel'
 import { Tabs } from '../../components/Tabs'
 import type { FlowsVariant } from './FlowsPage'
 import { isEnding, newStep, removalCount, removeStep, sameGraph, stepById, stepMeta, stepTitle, subtree, updateStep, validate, copyStep } from './model'
@@ -225,6 +225,8 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, layout, o
               onTrace={setTrace} onGoTo={goTo} onClose={closeTest} onRestart={() => setTest((t) => t && { ...t, key: t.key + 1 })}
             />
           )}
+          {/* The chat launcher stays bottom right at all times; with no test running it starts one. */}
+          {!test && <TestLauncher onStart={() => startTest(null)} />}
         </div>
 
         {/* One slot for the side panel: it slides in when a panel opens; switching steps inside it doesn't replay the slide. */}

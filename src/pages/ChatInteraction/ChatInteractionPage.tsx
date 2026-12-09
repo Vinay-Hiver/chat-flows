@@ -219,6 +219,7 @@ export function ChatInteractionPage() {
     const d = st.data
     switch (st.type) {
       case 'start': runStep(st.outs[0]?.to); break
+      case 'message': reply('bot', [{ text: d.text?.trim() || '…' }], 900, () => runStep(st.outs[0]?.to)); break
       case 'buttons': {
         const choices = buttonChoices(st, st.outs.filter((o) => !o.fallback))
         wait({ stepId: st.id, type: 'buttons', misses: 0, choices })
@@ -238,22 +239,16 @@ export function ChatInteractionPage() {
         runStep(st.outs[pickOut(st, { loggedIn: true, values })]?.to)
         break
       }
-      case 'aiAgent': {
-        // The AI agent takes over: from here the widget is the scripted AI chat. The step's own message goes first.
+      case 'aiAgent':
+        // The AI agent takes over: from here the widget is the scripted AI chat.
         flow.current = null; wait(null)
-        const joinAi = () => {
-          push({ text: 'AI Agent has joined the conversation' })
-          step.current = 'ask'
-          reply('ai', [{ text: 'How can I help you today?' }], 900)
-        }
-        if (d.text?.trim()) reply('bot', [{ text: d.text.trim() }], 900, joinAi)
-        else joinAi()
+        push({ text: 'AI Agent has joined the conversation' })
+        step.current = 'ask'
+        reply('ai', [{ text: 'How can I help you today?' }], 900)
         break
-      }
       case 'assign':
         flow.current = null; wait(null)
-        if (d.text?.trim()) reply('bot', [{ text: d.text.trim() }], 900, connect)
-        else connect()
+        connect()
         break
       case 'end':
         flow.current = null; wait(null)
@@ -648,8 +643,8 @@ export function ChatInteractionPage() {
         type="button" className={`hot-wd-launcher hot-ci-launcher${s.launcherLabel ? ' hot-wd-launcher--pill' : ''}${tipQuiet ? ' hot-ci-launcher--quiet' : ''}${open && !closing ? ' hot-ci-launcher--open' : ''}`}
         aria-label={open && !closing ? 'Close chat' : s.launcherLabel || 'Open chat'} aria-expanded={open && !closing} onClick={toggle} onPointerLeave={() => setTipQuiet(false)}
       >
-        {open && !closing ? <span key="close" className="hot-wd-launcher__slot hot-ci-launcher__icon"><Icon name="close" size={16} style={{ width: 20, height: 20 }} /></span>
-          : launcherImage(s) ? <img key="image" className="hot-ci-launcher__icon" src={launcherImage(s)!.url} alt="" width={48} height={48} />
+        {/* The launcher keeps its chat icon while the widget is open; clicking it still closes the widget. */}
+        {launcherImage(s) ? <img key="image" className="hot-ci-launcher__icon" src={launcherImage(s)!.url} alt="" width={48} height={48} />
           : <span key="bubble" className="hot-wd-launcher__slot hot-ci-launcher__icon"><Icon name="chatsupport" size={24} /></span>}
         {s.launcherLabel && <span className="hot-wd-launcher__label hot-ci-launcher__label" aria-hidden={open && !closing}>{s.launcherLabel}</span>}
         {s.launcherTooltip && !(open && !closing) && <span className="hot-wd-tooltip hot-ci-tooltip" role="tooltip">{s.launcherTooltip}</span>}

@@ -43,7 +43,7 @@ function rng(seed: number) {
 const hash = (s: string) => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261)
 
 /** How often a visitor leaves at each kind of step. */
-const DROP: Partial<Record<Step['type'], number>> = { buttons: 0.07, question: 0.12 }
+const DROP: Partial<Record<Step['type'], number>> = { message: 0.02, buttons: 0.07, question: 0.12 }
 const SAMPLE_ANSWERS = ['ACC-48213', 'ORD-10027', 'Kitchen remodel', '48213', 'INV-2290', 'Need help with my order', 'ORD-55120']
 
 function knownVisitor(r: () => number): Record<string, string> {
@@ -74,7 +74,7 @@ function walk(flow: Flow, g: Graph, r: () => number, i: number): FlowChat {
     const d = step.data
     let next: string | null | undefined
     switch (step.type) {
-      case 'start': next = step.outs[0]?.to; break
+      case 'start': case 'message': next = step.outs[0]?.to; break
       case 'buttons': {
         const opts = step.outs.filter((o) => !o.fallback)
         // Earlier buttons get picked more often, as in real menus.

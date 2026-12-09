@@ -18,6 +18,7 @@ const groups: { label: string; items: PickerItem[] }[] = [
   {
     label: 'INTERACT',
     items: [
+      { type: 'message', label: 'Send a message', desc: 'Show a message to the user', icon: 'messagebubble' },
       { type: 'buttons', label: 'Ask with buttons', desc: 'Let users pick from options', icon: 'bullet' },
       { type: 'question', label: 'Ask a question', desc: 'Collect a typed answer', icon: 'helpcircle' },
     ],
@@ -37,6 +38,7 @@ const groups: { label: string; items: PickerItem[] }[] = [
 ]
 
 const iconByType: Record<Exclude<StepType, 'start'>, IconName> = {
+  message: 'messagebubble',
   buttons: 'bullet',
   question: 'helpcircle',
   condition: 'arrowssplit',

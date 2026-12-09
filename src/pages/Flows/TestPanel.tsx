@@ -13,7 +13,7 @@ import { contactByEmail, customerValues } from '../Customers/customerFields'
 import { agentById, customFields, describeCondition, fieldLabel, describeRoute, evaluate, fieldById, firstName, matchOption, rulesOf, stepById, branchesOf, conditionOutName, pickOut } from './model'
 import type { Graph, Out, Step, Visitor } from './model'
 import type { TestTrace } from './FlowCanvas'
-import { loadSettings } from '../WidgetDesign/widgetSettings'
+import { launcherImage, loadSettings } from '../WidgetDesign/widgetSettings'
 import '../WidgetDesign/WidgetDesignPage.css'
 import '../ChatInteraction/ChatInteractionPage.css'
 
@@ -107,6 +107,7 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
     const d = s.data
     switch (s.type) {
       case 'start': follow(s, s.outs[0]); break
+      case 'message': push({ kind: 'bot', text: d.text?.trim() || '(empty message)' }); follow(s, s.outs[0]); break
       case 'buttons':
         push({ kind: 'bot', text: d.text?.trim() || '(no question)' }, { kind: 'choices', stepId: s.id, options: s.outs.filter((o) => !o.fallback) })
         setWaiting({ stepId: s.id, type: 'buttons', misses: 0 })
@@ -138,13 +139,11 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
         break
       }
       case 'aiAgent':
-        if (d.text?.trim()) push({ kind: 'bot', text: d.text.trim() })
         push({ kind: 'system', tone: 'ok', visitor: 'AI Agent has joined the conversation', text: 'Handed to the AI agent', detail: `With ${r.answers.length} answer${r.answers.length === 1 ? '' : 's'} as context. If it hands over: ${describeRoute(d.mode, d.agents)}.` })
         finish('AI agent')
         publish(id)
         break
       case 'assign': {
-        if (d.text?.trim()) push({ kind: 'bot', text: d.text.trim() })
         const ids = (d.agents ?? []).filter(agentById)
         let text = 'Sent to the unassigned queue'
         let detail = 'No agents picked on this step.'
@@ -371,9 +370,24 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
         </form>
       </section>
 
-      <button type="button" className="hot-wd-launcher hot-ci-launcher hot-ci-launcher--open" aria-label="Stop test and close the widget" title="Stop test" onClick={onClose}>
-        <span className="hot-wd-launcher__slot hot-ci-launcher__icon"><Icon name="close" size={16} style={{ width: 20, height: 20 }} /></span>
-      </button>
+      <ChatLauncher label="Stop test and close the widget" onClick={onClose} />
     </div>
   )
+}
+
+/** The chat widget's launcher, bottom right of the canvas, always there: it opens the test widget, and closes it again. */
+function ChatLauncher({ label, onClick }: { label: string; onClick: () => void }) {
+  const [ws] = useState(loadSettings)
+  const image = launcherImage(ws)
+  return (
+    <button type="button" className="hot-wd-launcher hot-ci-launcher" style={{ '--widget-color': ws.color } as CSSProperties} aria-label={label} title={label} onClick={onClick}>
+      {image ? <img className="hot-ci-launcher__icon" src={image.url} alt="" width={48} height={48} />
+        : <span className="hot-wd-launcher__slot hot-ci-launcher__icon"><Icon name="chatsupport" size={24} /></span>}
+    </button>
+  )
+}
+
+/** Shown while no test is running: clicking it starts one from the Start step. */
+export function TestLauncher({ onStart }: { onStart: () => void }) {
+  return <div className="fb-tw"><ChatLauncher label="Test flow" onClick={onStart} /></div>
 }
