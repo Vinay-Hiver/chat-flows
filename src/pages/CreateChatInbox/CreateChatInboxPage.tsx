@@ -10,6 +10,7 @@ import { Tabs } from '../../components/Tabs'
 import { Tag } from '../../components/Tag'
 import { Tooltip } from '../../components/Tooltip'
 import { PageLayout } from '../../patterns/PageLayout'
+import { useFocusSearch } from '../useFocusSearch'
 import { SubNav } from '../../patterns/SubNav'
 import { sampleAssignees } from '../../patterns/RightPanel/data/options'
 import { ColorPicker, cssToHsv, hsvToHex } from '../WidgetDesign/ColorPicker'
@@ -50,6 +51,7 @@ export function CreateChatInboxPage({ nav, sidebar, onCancel, onCreate }: Create
   const [members, setMembers] = useState<string[]>(['john-cole'])
   const [membersOpen, setMembersOpen] = useState(false)
   const membersRef = useRef<HTMLButtonElement>(null)
+  const membersSearch = useFocusSearch(membersOpen)
   // Step 2
   const [hsv, setHsv] = useState<Hsv>(() => cssToHsv(getComputedStyle(document.documentElement).getPropertyValue('--primarySurfaceDefault')))
   const [color, setColor] = useState(DEFAULT_SETTINGS.color)
@@ -128,7 +130,9 @@ export function CreateChatInboxPage({ nav, sidebar, onCancel, onCreate }: Create
               {people.length ? people.map((p) => <Tag key={p.value}>{p.label.replace(/ \(Me\)$/, '')}</Tag>) : <span className="hot-cci__placeholder">Add members</span>}
             </button>
             <Popover open={membersOpen} onClose={() => setMembersOpen(false)} anchorRef={membersRef}>
-              <Dropdown variant="checkbox" searchable searchPlaceholder="Search people" value={members} onChange={(v) => setMembers(v as string[])} options={sampleAssignees.map((p) => ({ value: p.value, label: p.label }))} />
+              <div ref={membersSearch} style={{ display: 'contents' }}>
+                <Dropdown variant="checkbox" searchable searchPlaceholder="Search people" value={members} onChange={(v) => setMembers(v as string[])} options={sampleAssignees.map((p) => ({ value: p.value, label: p.label }))} />
+              </div>
             </Popover>
           </div>
           <Button variant="primary" size="sm" disabled={!generalDone} onClick={() => setStep('widget')}>Next</Button>

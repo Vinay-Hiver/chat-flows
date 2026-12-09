@@ -15,6 +15,7 @@ import { Checkbox } from '../../components/Checkbox'
 import { ListIcon, ListItem } from '../../components/List'
 import { Tooltip } from '../../components/Tooltip'
 import { CustomFieldSheet } from './CustomFieldForm'
+import { useFocusSearch } from '../useFocusSearch'
 import { SortableList, SortableRow } from './Sortable'
 import { activeFields, conditionFields, customerFields, flowWritable, fieldLabel, hasNamesake, agents, agentById, describeCondition, fieldById, fieldTypeIcon, fieldTypeLabel, fromRules, MAX_RULES, needsValue, operatorLabel, operatorsFor, routeFor, rulesOf, stepMeta, uid, useCustomFields, buttonLabel, branchesOf } from './model'
 import type { Branch, CustomField, FieldType, Issue, Operator, Rule, Step, StepData } from './model'
@@ -426,6 +427,7 @@ const saveOption = (c: CustomField): DropdownOption => ({
 export function SelectField({ label, placeholder, value, options, onChange, searchable, searchPlaceholder, autoFocusSearch, footer, valueLabel }: { label?: string; placeholder?: string; value?: string; options: DropdownOption[]; onChange: (v: string) => void; searchable?: boolean; searchPlaceholder?: string; autoFocusSearch?: boolean; /** Text in the closed field, when it should say more than the option's label. */ valueLabel?: string; /** A row pinned under the list (it doesn't scroll); called with a close() for the menu. */ footer?: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const searchRef = useFocusSearch(open && !!searchable)
   const current = options.find((o) => o.value === value)
   return (
     <div ref={ref} className="fb-select">
@@ -437,12 +439,14 @@ export function SelectField({ label, placeholder, value, options, onChange, sear
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') { e.preventDefault(); setOpen(true) } }}
       />
       <Popover open={open} onClose={() => setOpen(false)} anchorRef={ref} matchAnchorWidth className="fb-select-pop">
+        <div ref={searchRef} style={{ display: 'contents' }}>
         {footer ? (
           <div className="fb-dd">
             <Dropdown options={options} value={value} searchable={searchable} searchPlaceholder={searchPlaceholder} autoFocusSearch={autoFocusSearch} onChange={(v) => { onChange(v as string); setOpen(false) }} />
             <div className="fb-dd__footer">{footer(() => setOpen(false))}</div>
           </div>
         ) : <Dropdown options={options} value={value} searchable={searchable} searchPlaceholder={searchPlaceholder} autoFocusSearch={autoFocusSearch} onChange={(v) => { onChange(v as string); setOpen(false) }} />}
+        </div>
       </Popover>
     </div>
   )
@@ -503,6 +507,7 @@ function AgentPicker({ label, value, onChange }: { label: string; value: string[
       {picked.length > shown && <Tag>+{picked.length - shown} more</Tag>}
     </span>
   )
+  const searchRef = useFocusSearch(open)
   return (
     <div ref={ref} className="fb-select fb-agents">
       <Input
@@ -515,7 +520,9 @@ function AgentPicker({ label, value, onChange }: { label: string; value: string[
       />
       {!all && <span ref={measure} className="fb-agents__chips fb-agents__measure" aria-hidden="true">{picked.map(chip)}<Tag>+{picked.length} more</Tag></span>}
       <Popover open={open} onClose={() => setOpen(false)} anchorRef={ref} matchAnchorWidth className="fb-select-pop">
-        <Dropdown variant="checkbox" searchable searchPlaceholder="Search agents" options={options} value={all ? [ALL, ...value] : value} onChange={(v) => change(v as string[])} />
+        <div ref={searchRef} style={{ display: 'contents' }}>
+          <Dropdown variant="checkbox" searchable searchPlaceholder="Search agents" options={options} value={all ? [ALL, ...value] : value} onChange={(v) => change(v as string[])} />
+        </div>
       </Popover>
     </div>
   )
