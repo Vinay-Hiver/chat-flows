@@ -453,4 +453,9 @@
 .fb-crumb-sep { margin: 0 var(--spacing15); }
 
 /* Save to a Contact or Account field: where it goes, and what happens to a value the record already has */
-.fb-save-rules { display: flex; flex-direction: column; gap: var(--spacing3); margin-top: var(--spacing2); }
+.fb-section.fb-save { gap: var(--spacing3); }
+/* Contact-only settings sit in a subtle box, like the Condition card. */
+.fb-save-rules { display: flex; flex-direction: column; gap: var(--spacing6); align-self: stretch; padding: var(--spacing4); border-radius: var(--radius12); background: var(--slateSurfaceSubtle); }
+.fb-save-help { margin-top: calc(var(--spacing1) * -1); }
+.fb-save-rules .hot-radio-group { gap: var(--spacing05); }
+.fb-save-rules .hot-radio-group__label { margin-bottom: calc(var(--spacing1) - var(--spacing05)); font-size: 13px; }

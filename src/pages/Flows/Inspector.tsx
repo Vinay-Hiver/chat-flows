@@ -372,31 +372,34 @@ function SaveToField({ data, types, canSkip, buttons, setData }: { data: StepDat
   const pick = (v: string) => {
     const f = fieldById(v)
     // Overwrite rules only apply to Contact and Account fields.
-    setData({ saveTo: v === 'none' ? undefined : v, ...(f?.level ? {} : { overwrite: undefined, skipIfKnown: undefined }) })
+    setData({ saveTo: v, ...(f?.level ? {} : { overwrite: undefined, skipIfKnown: undefined }) })
   }
   const open = () => setCreating(anchor.current?.closest<HTMLElement>('.fb-panel') ?? document.body)
+  // Ticking the box shows the field picker; unticking stops saving and clears the field's settings.
+  const [ticked, setTicked] = useState(!!value)
+  const saving = ticked || !!value
+  const toggle = (on: boolean) => { setTicked(on); if (!on) setData({ saveTo: undefined, overwrite: undefined, skipIfKnown: undefined }) }
   return (
-    <Section label="Save the answer to a custom field">
+    <div className="fb-section fb-save">
+      <Checkbox label="Save the answer to a custom field" checked={saving} onChange={(e) => toggle(e.target.checked)} />
+      {saving && <>
       <SelectField
-        placeholder="Don’t save" value={value ?? 'none'}
-        options={[
-          { value: 'none', label: 'Don’t save', icon: 'close', iconBackground: true },
-          ...list.map((c) => ({ ...saveOption(c), iconBackground: true })),
-        ]}
-        valueLabel={current?.level ? `${current.level === 'account' ? 'Account' : 'Contact'} ${current.label}` : undefined}
+        placeholder="Select a custom field" value={value}
+        options={list.map((c) => ({ ...saveOption(c), iconBackground: true }))}
         searchable searchPlaceholder="Search custom fields"
         onChange={pick}
         footer={(close) => (
           <ListItem compact label="Create a new custom field" leading={<ListIcon name="add" background />} onClick={() => { close(); open() }} />
         )}
       />
+      {/* Settings that only apply when saving to a Contact field, grouped in their own box. */}
+      {level && <p className="fb-help fb-save-help">Saved only when the user has a contact record.</p>}
       {level && (
         <div className="fb-save-rules">
           {/* Yes or No fields (VIP, Strategic) are usually set by the team, not the user. */}
           {current?.type === 'yesno' && (
             <div className="fb-issue is-warning"><Icon name="alerttriangle" size={14} /><span>Fields like this are usually decided by your team. Check that users should set this themselves.</span></div>
           )}
-          <p className="fb-help">Saved to the user’s contact record. Users with no contact record aren’t saved.</p>
           <RadioGroup name={`overwrite-${value}`} label="If this field already has a value" value={data.overwrite ? 'replace' : 'keep'} onChange={(v) => setData({ overwrite: v === 'replace' || undefined })}>
             <Radio value="keep" label="Keep the current value" />
             <Radio value="replace" label="Replace with the new answer" />
@@ -404,6 +407,7 @@ function SaveToField({ data, types, canSkip, buttons, setData }: { data: StepDat
           {canSkip && <Checkbox label="Skip this question when the field already has a value" checked={!!data.skipIfKnown} onChange={(e) => setData({ skipIfKnown: e.target.checked || undefined })} />}
         </div>
       )}
+      </>}
       {/* A field made here also lands in Chat-Support › Custom fields; this step then saves into it. */}
       <div ref={anchor} hidden />
       {creating && (
@@ -412,7 +416,7 @@ function SaveToField({ data, types, canSkip, buttons, setData }: { data: StepDat
           onClose={() => setCreating(null)} onCreated={(f) => { setCreating(null); pick(f.id) }}
         />
       )}
-    </Section>
+    </div>
   )
 }
 
