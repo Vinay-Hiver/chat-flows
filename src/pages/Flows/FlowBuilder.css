@@ -88,7 +88,7 @@
 
 
 /* zoom controls and hint */
-.fb-zoom { position: absolute; left: 16px; bottom: 16px; display: flex; flex-direction: column; align-items: center; padding: 4px; border: 1px solid var(--slateBorderLight); border-radius: 10px; background: var(--slateSurfaceWhite); box-shadow: 0 2px 8px color-mix(in srgb, var(--slateTextTitle) 8%, transparent); cursor: default; }
+.fb-zoom { position: absolute; left: 16px; bottom: 16px; display: flex; flex-direction: column; align-items: center; gap: var(--spacing05); padding: 4px; border: 1px solid var(--slateBorderLight); border-radius: 10px; background: var(--slateSurfaceWhite); box-shadow: 0 2px 8px color-mix(in srgb, var(--slateTextTitle) 8%, transparent); cursor: default; }
 .fb-zoom button { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--slateIconsActive); cursor: pointer; }
 .fb-zoom button:hover { background: var(--slateSurfaceSubtle100Hover); }
 .fb-zoom__pct { font-size: 12px; line-height: 18px; color: var(--slateTextSubtle); padding: 2px 0; }

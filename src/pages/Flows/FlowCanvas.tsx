@@ -345,7 +345,7 @@ export function FlowCanvas({ graph, selectedId, onSelect, onAdd, pendingAdd, iss
         <Tooltip content="Zoom in" placement="right" portal><button type="button" aria-label="Zoom in" onClick={() => apiRef.current?.zoomBy(1.2)}><Icon name="add" size={16} /></button></Tooltip>
         <span className="fb-zoom__pct">{Math.round(view.k * 100)}%</span>
         <Tooltip content="Zoom out" placement="right" portal><button type="button" aria-label="Zoom out" onClick={() => apiRef.current?.zoomBy(1 / 1.2)}><span className="fb-zoom__minus" /></button></Tooltip>
-        <Tooltip content="Fit the whole flow" placement="right" portal><button type="button" aria-label="Fit to screen" onClick={fit}><Icon name="expand" size={16} /></button></Tooltip>
+        <Tooltip content="Fit the whole flow" placement="right" portal><button type="button" aria-label="Fit to screen" onClick={fit}><Icon name="fitview" size={16} /></button></Tooltip>
       </div>
     </div>
   )
