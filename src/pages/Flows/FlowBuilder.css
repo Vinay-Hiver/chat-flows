@@ -421,7 +421,9 @@
 .fb-cc__rule, .fb-cc__tail { min-height: 20px; }
 
 /* AI agent card: "Escalates to:" then overlapping avatars (each ringed in white), +N, or the queue's name */
-.fb-escalate { display: flex; align-items: center; gap: var(--spacing15); min-height: 24px; font: var(--text-body-xs-regular); color: var(--slateTextSubtle); }
+.fb-card-divider { margin: 0; border: 0; border-top: 1px solid var(--slateBorderLight); align-self: stretch; }
+.fb-radio-spaced { gap: var(--spacing1); }
+.fb-escalate { display: flex; align-items: center; gap: var(--spacing15); min-height: 24px; font: var(--text-body-sm-regular); color: var(--slateTextSubtle); }
 .fb-escalate b { font: var(--text-body-sm-medium); color: var(--slateTextBody); }
 .fb-escalate__avatars { display: inline-flex; }
 .fb-escalate__avatars > * { box-shadow: 0 0 0 1.5px var(--slateSurfaceWhite); border-radius: 9999px; }

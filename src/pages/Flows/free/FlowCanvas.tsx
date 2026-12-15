@@ -454,12 +454,14 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
         {s.type === 'aiAgent' && (
           <>
             <div className="fb-line">AI replies to the user and resolves what it can.</div>
+            <hr className="fb-card-divider" />
             <EscalatesTo mode={d.mode} ids={d.agents ?? []} />
           </>
         )}
         {s.type === 'assign' && (
           <>
             <div className="fb-line">Connects the user with an agent.</div>
+            <hr className="fb-card-divider" />
             <AssignTo mode={d.mode} ids={d.agents ?? []} />
           </>
         )}

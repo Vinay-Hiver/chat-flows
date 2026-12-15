@@ -94,7 +94,7 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onDup
         {step.type === 'aiAgent' && (
           <>
             <Section label="If the AI agent hands over">
-              <RadioGroup name={`handover-${step.id}`} value={step.data.mode === 'unassigned' ? 'unassigned' : 'agents'} onChange={(v) => {
+              <RadioGroup className="fb-radio-spaced" name={`handover-${step.id}`} value={step.data.mode === 'unassigned' ? 'unassigned' : 'agents'} onChange={(v) => {
                 if (v === 'unassigned') { setData({ mode: 'unassigned' }); return }
                 // Assigning starts with every agent picked; the admin removes anyone who shouldn't get these chats.
                 const ids = (step.data.agents ?? []).length ? step.data.agents! : agents.map((a) => a.id)
@@ -104,7 +104,7 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onDup
                 <Radio value="unassigned" label="Move to Unassigned queue" />
               </RadioGroup>
             </Section>
-            {step.data.mode !== 'unassigned' && <AgentPicker label="Agents" value={step.data.agents ?? []} onChange={(ids) => setData({ agents: ids, mode: routeFor(ids) })} />}
+            {step.data.mode !== 'unassigned' && <AgentPicker label="Assign the chat to" value={step.data.agents ?? []} onChange={(ids) => setData({ agents: ids, mode: routeFor(ids) })} />}
             {step.data.mode !== 'unassigned' && <p className="fb-help">Agents at their chat limit are skipped. Limits are set in Chat-Support<span className="fb-crumb-sep">›</span>Auto Assignment.</p>}
           </>
         )}
