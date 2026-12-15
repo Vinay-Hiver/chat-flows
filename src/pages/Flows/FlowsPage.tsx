@@ -31,6 +31,8 @@ export function FlowsPage({ variant = 'free' }: { variant?: FlowsVariant }) {
   const [layout, setLayout] = useState<FlowsVariant>(variant)
   const [switched, setSwitched] = useState(false)
   const [deleting, setDeleting] = useState<Flow | null>(null)
+  // Turning a flow on changes what every new chat sees, so it's confirmed first. Turning off isn't.
+  const [confirmOn, setConfirmOn] = useState<Flow | null>(null)
   // Test flow: the chat widget opens in a new tab running the flow that's on (its saved version, as customers get it).
   // The chat syncs with Conversations here.
   const liveFlow = flows.find((f) => f.live)
@@ -94,7 +96,7 @@ export function FlowsPage({ variant = 'free' }: { variant?: FlowsVariant }) {
                 const blocked = !f.saved || validate(f.saved).some((i) => i.severity === 'error')
                 const sw = (
                   <span className="fl-status" onClick={(e) => e.stopPropagation()}>
-                    <Switch checked={f.live} disabled={blocked && !f.live} onChange={(e) => turnOn(f.id, e.target.checked)} label={f.live ? 'On' : 'Off'} />
+                    <Switch checked={f.live} disabled={blocked && !f.live} onChange={(e) => (e.target.checked ? setConfirmOn(f) : turnOn(f.id, false))} label={f.live ? 'On' : 'Off'} />
                   </span>
                 )
                 return blocked && !f.live ? <Tooltip content="Save a finished version of this flow before turning it on" portal>{sw}</Tooltip> : sw
@@ -105,10 +107,16 @@ export function FlowsPage({ variant = 'free' }: { variant?: FlowsVariant }) {
         />
       </div>
 
+      {confirmOn && (
+        <div className="fb-scrim"><Modal title={`Turn on ‘${confirmOn.name}’ flow?`} onClose={() => setConfirmOn(null)}
+          actions={<><Button variant="secondary" size="sm" onClick={() => setConfirmOn(null)}>Cancel</Button><Button variant="primary" size="sm" onClick={() => { turnOn(confirmOn.id, true); setConfirmOn(null) }}>Turn on</Button></>}>
+          <ModalText>New chats will start with this flow right away. Chats already in progress aren’t affected.</ModalText>
+        </Modal></div>
+      )}
       {deleting && (
         <div className="fb-scrim"><Modal title="Delete flow?" icon={<Icon name="delete" size={16} />} onClose={() => setDeleting(null)}
           actions={<><Button variant="secondary" size="sm" onClick={() => setDeleting(null)}>Cancel</Button><Button variant="error" size="sm" onClick={() => { setFlows((l) => l.filter((f) => f.id !== deleting.id)); setDeleting(null) }}>Delete</Button></>}>
-          <ModalText>“{deleting.name}” will be deleted.{deleting.live ? ' It’s on now, so the widget goes back to the pre-chat form, then the AI agent or a person.' : ''} Chats already in it finish as they are.</ModalText>
+          <ModalText>‘{deleting.name}’ will be deleted.{deleting.live ? ' It’s on now, so the widget goes back to the pre-chat form, then the AI agent or a person.' : ''} Chats already in it finish as they are.</ModalText>
         </Modal></div>
       )}
     </div>
