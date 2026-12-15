@@ -323,15 +323,27 @@ function RuleBox({ rule: r, canRemove, used, usedUp, onChange, onRemove, onDupli
         onChange={(field) => { const nf = fieldById(field)!; onChange({ field, op: operatorsFor[nf.type][0], value: '' }) }}
         searchable searchPlaceholder="Search fields"
       />
+      {/* Yes or No fields hold one of three states, so one dropdown picks the state outright. */}
+      {f?.type === 'yesno' && (
+        <SelectField
+          placeholder="Pick a value"
+          value={r.op === 'isNotSet' ? 'empty' : r.op === 'is' && r.value ? r.value : undefined}
+          options={[
+            ...f.options!.filter((o) => o === r.value || !used?.has(o)).map((o) => ({ value: o, label: `Is ${o}` })),
+            { value: 'empty', label: 'Is empty' },
+          ]}
+          onChange={(v) => onChange(v === 'empty' ? { op: 'isNotSet', value: '' } : { op: 'is', value: v })}
+        />
+      )}
       {/* How it's compared and the value share one line, so a check takes two rows instead of three */}
-      {f && (
+      {f && f.type !== 'yesno' && (
         <div className="fb-cond__pair">
           <SelectField value={r.op} options={operatorsFor[f.type].map((o) => ({ value: o, label: operatorLabel[o][0].toUpperCase() + operatorLabel[o].slice(1) }))} onChange={(op) => onChange({ op: op as Operator })} />
           {/* "Is known" and "Is not known" need no value: the field stays in place, switched off. */}
           {!needsValue(r.op) ? (
-            <Input size="md" fullWidth disabled aria-label="Value" placeholder={f.type === 'dropdown' || f.type === 'yesno' ? 'Pick a value' : 'Value'} value=""
-              suffix={f.type === 'dropdown' || f.type === 'yesno' ? <Icon name="chevrondown" size={16} /> : undefined} />
-          ) : f.type === 'dropdown' || f.type === 'yesno' ? (
+            <Input size="md" fullWidth disabled aria-label="Value" placeholder={f.type === 'dropdown' ? 'Pick a value' : 'Value'} value=""
+              suffix={f.type === 'dropdown' ? <Icon name="chevrondown" size={16} /> : undefined} />
+          ) : f.type === 'dropdown' ? (
             <SelectField placeholder="Pick a value" value={r.value} options={f.options!.filter((o) => o === r.value || !used?.has(o)).map((o) => ({ value: o, label: o }))} onChange={(value) => onChange({ value })} />
           ) : (
             <Input

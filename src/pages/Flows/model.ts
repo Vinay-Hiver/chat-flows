@@ -488,6 +488,8 @@ export function describeRule(r: Rule) {
   if (!f) return 'No field picked yet'
   const v = r.value?.trim()
   const val = !needsValue(r.op) ? '' : f.type === 'number' && v ? ` ${Number(v).toLocaleString()}` : v ? ` ${v}` : ' …'
+  // Yes or No fields read as states: "VIP is Yes", "VIP is empty".
+  if (f.type === 'yesno' && r.op === 'isNotSet') return `${fieldLabel(f)} is empty`
   return `${fieldLabel(f)} ${operatorLabel[r.op ?? 'is']}${val}`
 }
 /** The whole condition in one line, rules joined by "and" or "or". */
