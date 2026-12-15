@@ -470,17 +470,17 @@ export function SelectField({ label, placeholder, value, options, onChange, sear
 
 const ALL = '__all'
 
-/** Agents as a dropdown field: "All agents" when everyone is picked, otherwise as many name chips as fit the field's width, then "+X more". */
+/** Agents as a dropdown field: "All agents in this inbox" when everyone is picked, otherwise as many name chips as fit the field's width, then "+X more". */
 function AgentPicker({ label, value, onChange }: { label: string; value: string[]; onChange: (ids: string[]) => void }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const picked = agents.filter((a) => value.includes(a.id))
   const all = picked.length === agents.length
   const options = [
-    { value: ALL, label: 'All agents' },
+    { value: ALL, label: 'All agents in this inbox' },
     ...agents.map((a) => ({ value: a.id, label: a.name })),
   ]
-  // Ticking "All agents" picks everyone; unticking it clears the list.
+  // Ticking "All agents in this inbox" picks everyone; unticking it clears the list.
   const change = (next: string[]) => {
     const hadAll = all
     const wantsAll = next.includes(ALL)
@@ -528,7 +528,7 @@ function AgentPicker({ label, value, onChange }: { label: string; value: string[
     <div ref={ref} className="fb-select fb-agents">
       <Input
         label={label} fullWidth readOnly
-        value={all ? 'All agents' : ''} placeholder={picked.length ? '' : 'Choose agents'}
+        value={all ? 'All agents in this inbox' : ''} placeholder={picked.length ? '' : 'Choose agents'}
         prefix={chips || undefined}
         suffix={<Icon name="chevrondown" size={16} />}
         onClick={() => setOpen((o) => !o)}
