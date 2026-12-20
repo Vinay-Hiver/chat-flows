@@ -337,7 +337,7 @@ export function FlowCanvas({ graph, selectedId, onSelect, onMove, onMoveEnd, onA
         {ghosts.map((g) => (
           <button
             key={`g${g.key}`} type="button"
-            className={`fb-ghost${pendingAdd?.outId === g.t.outId ? ' is-open' : ''}${g.stuck ? ' is-stuck' : ''}`}
+            className={`fb-ghost${pendingAdd?.outId === g.t.outId ? ' is-open' : ''}${g.stuck ? ' is-stuck' : ''}${graph.steps.length === 1 && !pendingAdd ? ' is-nudge' : ''}`}
             aria-label={g.stuck ? 'Leads nowhere: add a next step' : 'Add next step'} title={g.stuck ? 'Leads nowhere: add a next step' : 'Add next step'}
             style={{ left: g.x, top: g.y }}
             onPointerDown={(ev) => ev.stopPropagation()} onClick={(ev) => addAt(g.t, ev)}
@@ -416,7 +416,7 @@ function StepCard({ step: s, selected, errors, warning, active, visited, dimmed,
         {/* Trigger (Figma 46:415): the box is the output, its connector on the card edge beside it, like Message */}
         <div className="fb-step__body">
           <div className={`fb-msg-out${s.outs[0]?.to ? '' : ' is-empty'}`} data-out={s.outs[0]?.id}>
-            <div className="fb-trigger">The chat is opened</div>
+            <div className="fb-trigger">When a chat is opened</div>
             {s.outs[0] && <span className="fb-port__dot" onPointerDown={onPortDown ? (e) => onPortDown(e, s.outs[0].id) : undefined} title="Drag onto a step to connect" />}
           </div>
         </div>

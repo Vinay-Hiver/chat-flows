@@ -31,7 +31,7 @@ const groups: { label: string; items: PickerItem[] }[] = [
     label: 'HAND OFF',
     items: [
       { type: 'aiAgent', label: 'Assign to an AI Agent', desc: 'Let AI handle the conversation', icon: 'aiagent' },
-      { type: 'assign', label: 'Assign to an Agent', desc: 'Route the chat to your team', icon: 'assigned' },
+      { type: 'assign', label: 'Assign to your team', desc: 'Route the chat to your team', icon: 'assigned' },
       { type: 'end', label: 'End chat', desc: 'Close the conversation', icon: 'tick' },
     ],
   },
@@ -64,8 +64,6 @@ export function BlockPicker({
   onHeight?: (h: number) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  // A duplicated step can go anywhere a new one can (an ending only at the end of a branch).
-  const canPaste = copied && copied.type !== 'start' && !(insert && isEnding(copied.type))
 
   useLayoutEffect(() => {
     if (ref.current && onHeight) onHeight(ref.current.offsetHeight)
@@ -73,18 +71,6 @@ export function BlockPicker({
 
   return (
     <div ref={ref} className="fb-picker" role="menu" aria-label="Add a step">
-      {canPaste && (
-        <div className="fb-picker__group">
-          <div className="fb-picker__label">COPIED</div>
-          <div className="fb-picker__items">
-            <button type="button" role="menuitem" className="fb-picker__item" onClick={() => onPick('paste')}>
-              <span className="fb-picker__icon"><Icon name={iconByType[copied.type as Exclude<StepType, 'start'>]} size={14} /></span>
-              <span className="fb-picker__name">{`Paste ${stepMeta[copied.type].label}`}</span>
-              <span className="fb-picker__sub">{stepTitle(copied)}</span>
-            </button>
-          </div>
-        </div>
-      )}
       {groups.map((g) => {
         const list = g.items.filter((item) => !(insert && isEnding(item.type)))
         // A section with nothing to add here (endings in the middle of a branch) isn't shown at all.
@@ -98,7 +84,6 @@ export function BlockPicker({
                     <span className="fb-picker__icon"><Icon name={item.icon} size={14} /></span>
                     <span className="fb-picker__text">
                       <span className="fb-picker__name">{item.label}</span>
-                      <span className="fb-picker__desc">{item.desc}</span>
                     </span>
                   </button>
                 ))}

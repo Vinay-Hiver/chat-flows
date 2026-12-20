@@ -386,7 +386,7 @@ function StepCard({ step: s, x, y, selected, errors, warning, active, visited, d
           <span className="fb-step__titles"><span className="fb-step__kind">Trigger</span></span>
           {badge}
         </div>
-        <div className="fb-step__body"><div className="fb-trigger">The chat is opened</div></div>
+        <div className="fb-step__body"><div className="fb-trigger">When a chat is opened</div></div>
       </div>
     )
   }

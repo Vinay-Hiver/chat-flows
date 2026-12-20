@@ -54,7 +54,10 @@
 .show-errors .fb-ghost, .fb-ghost.is-stuck { border-color: var(--errorBorderDefault); background: var(--errorSurfaceSubtle); color: var(--errorTextBody); animation: fb-pulse 1.6s ease-in-out 2; }
 .show-errors .fb-ghost .fb-ghost__ok, .fb-ghost.is-stuck .fb-ghost__ok { display: none; }
 .show-errors .fb-ghost .fb-ghost__err, .fb-ghost.is-stuck .fb-ghost__err { display: inline; }
-@keyframes fb-pulse { 50% { box-shadow: 0 0 0 6px var(--errorSurfaceDefault); } }
+@keyframes fb-pulse { 50% { box-shadow: 0 0 0 6px var(--pulse-ring, var(--errorSurfaceDefault)); } }
+/* A brand-new flow: the trigger's + pulses (same pulse as errors, in blue) until the first step is added. */
+.fb-ghost.is-nudge, .fb-free .fb-ghost.is-nudge { --pulse-ring: color-mix(in srgb, var(--primarySurfaceDefault) 25%, transparent); border-color: var(--primarySurfaceDefault); color: var(--primaryTextLabel); animation: fb-pulse 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .fb-ghost.is-nudge, .fb-free .fb-ghost.is-nudge { animation: none; } }
 
 /* ---------- step cards ---------- */
 .fb-step { position: absolute; box-sizing: border-box; border: 1px solid var(--slateBorderLight); border-radius: 10px; background: var(--slateSurfaceWhite); box-shadow: 0 1px 2px color-mix(in srgb, var(--slateTextTitle) 6%, transparent), 0 4px 12px color-mix(in srgb, var(--slateTextTitle) 5%, transparent); cursor: pointer; transition: box-shadow 0.15s, border-color 0.15s, opacity 0.2s; }
@@ -149,6 +152,9 @@
 .fb-issue { display: flex; gap: 8px; padding: 8px 10px; border-radius: 8px; font-size: 13px; line-height: 19px; }
 .fb-issue svg { flex: none; margin-top: 2px; }
 .fb-issue.is-error { background: var(--errorSurfaceSubtle); color: var(--errorTextTitle); }
+.fb-issue__text { flex: 1; min-width: 0; }
+.fb-issue__list { margin: 0; padding-left: var(--spacing4); display: flex; flex-direction: column; gap: var(--spacing1); }
+.fb-issue__close { flex: none; margin: calc(var(--spacing1) * -1) calc(var(--spacing1) * -1) 0 0; color: inherit; }
 .fb-issue.is-warning { background: var(--warningSurfaceSubtle); color: var(--warningTextTitle); }
 
 .fb-issue-card { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 12px; border: 1px solid var(--slateBorderLight); border-radius: 10px; background: var(--slateSurfaceWhite); text-align: left; font-family: var(--fontFamily); cursor: pointer; }

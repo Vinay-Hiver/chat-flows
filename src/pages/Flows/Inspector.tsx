@@ -30,9 +30,11 @@ type Props = {
   onDuplicate?: () => void
   onClose: () => void
   onTestFrom: () => void
+  /** Hides the error highlights (here and on the canvas) until the next Save. */
+  onDismissErrors?: () => void
 }
 
-export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onDuplicate, onClose, onTestFrom }: Props) {
+export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onDuplicate, onClose, onTestFrom, onDismissErrors }: Props) {
   const meta = stepMeta[step.type]
   const setData = (patch: Partial<StepData>) => onChange((s) => ({ ...s, data: { ...s.data, ...patch } }))
   // Several open ends on one step read as one line, not a wall of red.
@@ -64,7 +66,15 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onDup
       <div className="fb-panel__body fb-scrollable">
         {(errors.length > 0 || warnings.length > 0) && (
           <div className="fb-issues-inline">
-            {errors.map((i, n) => <div key={`e${n}`} className="fb-issue is-error"><Icon name="erroricon" size={14} /><span>{i.message}</span></div>)}
+            {errors.length > 0 && (
+              <div className="fb-issue is-error">
+                <Icon name="erroricon" size={14} />
+                {errors.length === 1
+                  ? <span className="fb-issue__text">{errors[0].message}</span>
+                  : <ul className="fb-issue__text fb-issue__list">{errors.map((i, n) => <li key={n}>{i.message}</li>)}</ul>}
+                {onDismissErrors && <Button variant="ghost" size="xs" iconOnly aria-label="Dismiss errors" className="fb-issue__close" onClick={onDismissErrors}><Icon name="close" size={14} /></Button>}
+              </div>
+            )}
             {warnings.map((i, n) => <div key={`w${n}`} className="fb-issue is-warning"><Icon name="alerttriangle" size={14} /><span>{i.message}</span></div>)}
           </div>
         )}
@@ -87,7 +97,7 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onDup
           <>
             <AgentPicker label="Assign the chat to" value={step.data.agents ?? []} onChange={(ids) => setData({ agents: ids, mode: routeFor(ids) })} />
             {/* PRD §7: assignment respects the inbox's per-agent limit */}
-            <p className="fb-help">With more than one agent, chats go round robin. Agents at their chat limit are skipped. Limits are set in Chat-Support<span className="fb-crumb-sep">›</span>Auto Assignment.</p>
+            <p className="fb-help">Hiver assigns chats to members in round-robin order, skipping anyone who’s reached their chat limit. Adjust chat limits in Chat-Support<span className="fb-crumb-sep">›</span>Auto Assignment.</p>
           </>
         )}
 
@@ -100,12 +110,12 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onDup
                 const ids = (step.data.agents ?? []).length ? step.data.agents! : agents.map((a) => a.id)
                 setData({ agents: ids, mode: routeFor(ids) })
               }}>
-                <Radio value="agents" label="Assign to agents" />
+                <Radio value="agents" label="Assign to members" />
                 <Radio value="unassigned" label="Move to Unassigned queue" />
               </RadioGroup>
             </Section>
             {step.data.mode !== 'unassigned' && <AgentPicker label="Assign the chat to" value={step.data.agents ?? []} onChange={(ids) => setData({ agents: ids, mode: routeFor(ids) })} />}
-            {step.data.mode !== 'unassigned' && <p className="fb-help">Agents at their chat limit are skipped. Limits are set in Chat-Support<span className="fb-crumb-sep">›</span>Auto Assignment.</p>}
+            {step.data.mode !== 'unassigned' && <p className="fb-help">Hiver skips members who’ve reached their chat limit. Adjust chat limits in Chat-Support<span className="fb-crumb-sep">›</span>Auto Assignment.</p>}
           </>
         )}
 
@@ -470,17 +480,17 @@ export function SelectField({ label, placeholder, value, options, onChange, sear
 
 const ALL = '__all'
 
-/** Agents as a dropdown field: "All agents in this inbox" when everyone is picked, otherwise as many name chips as fit the field's width, then "+X more". */
+/** Agents as a dropdown field: "All members in this Shared Inbox" when everyone is picked, otherwise as many name chips as fit the field's width, then "+X more". */
 function AgentPicker({ label, value, onChange }: { label: string; value: string[]; onChange: (ids: string[]) => void }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const picked = agents.filter((a) => value.includes(a.id))
   const all = picked.length === agents.length
   const options = [
-    { value: ALL, label: 'All agents in this inbox' },
+    { value: ALL, label: 'All members in this Shared Inbox' },
     ...agents.map((a) => ({ value: a.id, label: a.name })),
   ]
-  // Ticking "All agents in this inbox" picks everyone; unticking it clears the list.
+  // Ticking "All members in this Shared Inbox" picks everyone; unticking it clears the list.
   const change = (next: string[]) => {
     const hadAll = all
     const wantsAll = next.includes(ALL)
@@ -528,7 +538,7 @@ function AgentPicker({ label, value, onChange }: { label: string; value: string[
     <div ref={ref} className="fb-select fb-agents">
       <Input
         label={label} fullWidth readOnly
-        value={all ? 'All agents in this inbox' : ''} placeholder={picked.length ? '' : 'Choose agents'}
+        value={all ? 'All members in this Shared Inbox' : ''} placeholder={picked.length ? '' : 'Choose agents'}
         prefix={chips || undefined}
         suffix={<Icon name="chevrondown" size={16} />}
         onClick={() => setOpen((o) => !o)}

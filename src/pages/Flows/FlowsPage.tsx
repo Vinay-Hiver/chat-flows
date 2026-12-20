@@ -14,6 +14,9 @@ import { customFields, sameGraph, seedFlows, templateGraph, uid, validate } from
 import type { Flow } from './model'
 import './FlowBuilder.css'
 
+/** The signed-in admin, who saves flows in this prototype. */
+const CURRENT_USER = 'John Cole'
+
 // Kept outside the component so flows survive switching to another settings page and back.
 let store: Flow[] = seedFlows()
 /** The flows as they are now (Analytics reads them for the Chat flows report). */
@@ -63,7 +66,7 @@ export function FlowsPage({ variant = 'free' }: { variant?: FlowsVariant }) {
       <Builder
         key={`${open.id}-${layout}`} flow={open} layout={layout} switched={switched} onLayout={(l) => { setSwitched(true); setLayout(l) }}
         onDraft={(draft, name) => patch(open.id, { draft, name })}
-        onSave={(graph, name) => patch(open.id, { saved: graph, draft: graph, name, editedAt: today() })}
+        onSave={(graph, name) => patch(open.id, { saved: graph, draft: graph, name, editedAt: today(), editedBy: CURRENT_USER })}
         onTurnOn={() => turnOn(open.id, true)}
         onExit={() => { setOpenId(null); setSwitched(false) }}
       />
@@ -81,14 +84,14 @@ export function FlowsPage({ variant = 'free' }: { variant?: FlowsVariant }) {
         </span>
       )} />
       <div className="fl-body fb-scrollable" style={{ overflowY: 'auto' }}>
-        <div className="fl-note"><Icon name="info" size={14} />A flow runs after the pre-chat form and before the AI agent or a person. One flow can be on for the Chat-Support widget at a time.</div>
+        <div className="fl-note"><Icon name="info" size={14} />A flow runs after the pre-chat form and routes chats to the AI agent or a team member. Only one flow can be active on the widget at a time.</div>
         <Table
           aria-label="Flows" rows={flows} getRowId={(f) => f.id} onRowClick={(f) => setOpenId(f.id)}
           rowActions={[{ icon: 'edit', label: 'Edit', onClick: (f) => setOpenId(f.id) }, { icon: 'delete', label: 'Delete', onClick: (f) => setDeleting(f) }]}
           columns={[
             {
-              key: 'name', header: 'Name', render: (f) => (
-                <span className="fl-name"><Icon name="flows" size={16} />{f.name}{f.saved && !sameGraph(f.saved, f.draft) && <Tag>Unsaved changes</Tag>}{!f.saved && <Tag color="yellow">Draft</Tag>}</span>
+              key: 'name', header: 'Name', width: 640, render: (f) => (
+                <span className="fl-name">{f.name}{f.saved && !sameGraph(f.saved, f.draft) && <Tag>Unsaved changes</Tag>}{!f.saved && <Tag color="yellow">Draft</Tag>}</span>
               ),
             },
             {
@@ -96,21 +99,22 @@ export function FlowsPage({ variant = 'free' }: { variant?: FlowsVariant }) {
                 const blocked = !f.saved || validate(f.saved).some((i) => i.severity === 'error')
                 const sw = (
                   <span className="fl-status" onClick={(e) => e.stopPropagation()}>
-                    <Switch checked={f.live} disabled={blocked && !f.live} onChange={(e) => (e.target.checked ? setConfirmOn(f) : turnOn(f.id, false))} label={f.live ? 'On' : 'Off'} />
+                    <Switch checked={f.live} disabled={blocked && !f.live} onChange={(e) => (e.target.checked ? setConfirmOn(f) : turnOn(f.id, false))} aria-label={f.live ? `Turn off ${f.name}` : `Turn on ${f.name}`} />
                   </span>
                 )
                 return blocked && !f.live ? <Tooltip content="Save a finished version of this flow before turning it on" portal>{sw}</Tooltip> : sw
               },
             },
-            { key: 'edited', header: 'Last saved', width: '18%', render: (f) => (f.saved ? f.editedAt : '—') },
+            { key: 'edited', header: 'Last updated by', width: '18%', render: (f) => (f.saved ? (f.editedBy ? `${f.editedBy}, ${f.editedAt}` : f.editedAt) : '—') },
+            { key: 'actions', header: '', width: 88, render: () => null },
           ]}
         />
       </div>
 
       {confirmOn && (
-        <div className="fb-scrim"><Modal title={`Turn on ‘${confirmOn.name}’ flow?`} onClose={() => setConfirmOn(null)}
-          actions={<><Button variant="secondary" size="sm" onClick={() => setConfirmOn(null)}>Cancel</Button><Button variant="primary" size="sm" onClick={() => { turnOn(confirmOn.id, true); setConfirmOn(null) }}>Turn on</Button></>}>
-          <ModalText>New chats will start with this flow right away. Chats already in progress aren’t affected.</ModalText>
+        <div className="fb-scrim"><Modal title={`Enable the ‘${confirmOn.name}’ flow?`} onClose={() => setConfirmOn(null)}
+          actions={<><Button variant="secondary" size="sm" onClick={() => setConfirmOn(null)}>Cancel</Button><Button variant="primary" size="sm" onClick={() => { turnOn(confirmOn.id, true); setConfirmOn(null) }}>Enable</Button></>}>
+          <ModalText>This flow will run for new chats as soon as you enable it. Chats already in progress won’t be affected.</ModalText>
         </Modal></div>
       )}
       {deleting && (

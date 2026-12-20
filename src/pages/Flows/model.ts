@@ -534,7 +534,7 @@ export function evaluateRule(d: Rule, visitor: Visitor): boolean {
 
 // ---------- Flows and templates ----------
 
-export type Flow = { id: string; name: string; draft: Graph; saved: Graph | null; live: boolean; editedAt: string }
+export type Flow = { id: string; name: string; draft: Graph; saved: Graph | null; live: boolean; editedAt: string; /** Who saved it last. */ editedBy?: string }
 /** Compares what a flow does, not where its cards sit on the canvas. */
 const shape = (g: Graph | null) => JSON.stringify(g?.steps.map(({ x: _x, y: _y, ...rest }) => rest) ?? null)
 export const sameGraph = (a: Graph | null, b: Graph | null) => shape(a) === shape(b)
@@ -647,9 +647,9 @@ export function seedFlows(): Flow[] {
       ],
   })
   return [
-    { id: 'f4', name: 'Store help', draft: store, saved: store, live: false, editedAt: '26 Nov 2026' },
-    { id: 'f3', name: 'Support triage', draft: triage, saved: triage, live: false, editedAt: '26 Nov 2026' },
-    { id: 'f1', name: 'Homeowners and contractors', draft: live, saved: live, live: true, editedAt: '12 Nov 2026' },
+    { id: 'f4', name: 'Store help', draft: store, saved: store, live: false, editedAt: '26 Nov 2026', editedBy: 'Meera Iyer' },
+    { id: 'f3', name: 'Support triage', draft: triage, saved: triage, live: false, editedAt: '26 Nov 2026', editedBy: 'Karan Singh' },
+    { id: 'f1', name: 'Homeowners and contractors', draft: live, saved: live, live: true, editedAt: '12 Nov 2026', editedBy: 'John Cole' },
     { id: 'f2', name: 'Billing triage', draft, saved: null, live: false, editedAt: '15 Nov 2026' },
   ]
 }

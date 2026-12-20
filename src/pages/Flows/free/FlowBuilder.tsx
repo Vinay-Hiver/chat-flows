@@ -102,6 +102,8 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, switched 
     const created = type === 'paste' ? (copied ? copyStep(copied, parent.x + COL, y) : null) : newStep(type, parent.x + COL, y)
     if (!created) return
     const old = out.to
+    // A new condition's Else goes straight to an AI agent, so only the If and Else if branches need setting up.
+    const elseAi = created.type === 'condition' && type !== 'paste' ? newStep('aiAgent', created.x + COL, created.y + 140) : null
     commit((g) => {
       let steps = g.steps
       if (t.insert && old) {
@@ -115,7 +117,14 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, switched 
         while (hit() && n++ < 40) created.y += 20
       }
       steps = steps.map((s) => (s.id === parent.id ? { ...s, outs: s.outs.map((o) => (o.id === out.id ? { ...o, to: created.id } : o)) } : s))
-      return { steps: [...steps, created] }
+      if (!elseAi) return { steps: [...steps, created] }
+      // Built fresh on every run (React may run this twice), so Else always points at the AI agent that's kept.
+      const ai = { ...elseAi, y: created.y + 140 }
+      const placed = [...steps, created]
+      let n = 0
+      while (placed.some((s) => collides([cardBox(ai, 120)], [cardBox(s, measures[s.id]?.h ?? 120)], MIN_CARD_GAP)) && n++ < 40) ai.y += 20
+      const cond = { ...created, outs: created.outs.map((o) => (o.label === 'Else' ? { ...o, to: ai.id } : o)) }
+      return { steps: [...steps, cond, ai] }
     })
     setPicker(null)
     setSelected(created.id)
@@ -171,9 +180,7 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, switched 
       return
     }
     onSave(graph, name)
-    setBanner(flow.live
-      ? { tone: 'success', text: 'Saved. New chats get this version; chats already in the flow finish on the old one.' }
-      : { tone: 'success', text: 'Saved. The flow is off, so users don’t see it yet.', action: { label: 'Turn on for Chat-Support', run: () => { onTurnOn(); setBanner({ tone: 'success', text: 'The flow is on. Chats that start from now get it.' }) } } })
+    onExit()
   }
 
   const startTest = (startAt: string | null) => {
@@ -214,7 +221,7 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, switched 
           )}
           <Tag color={flow.live ? 'green' : 'default'}>{status}</Tag>
         </div>
-        <span className="fb-top__autosave"><Icon name="tick" size={14} />Draft kept automatically</span>
+        <span className="fb-top__autosave"><Icon name="tick" size={14} />Drafts are saved automatically</span>
 
         <div className="fb-top__actions">
           {showErrors && errors.length > 0 && (
@@ -253,7 +260,7 @@ export function FlowBuilder({ flow, onDraft, onSave, onTurnOn, onExit, switched 
         <PanelSlot show={panel === 'issues' || (panel === 'step' && !!sel)}>
         {panel === 'step' && sel && (
           <Inspector
-            key={sel.id} step={sel} issues={shownIssues.filter((i) => i.stepId === sel.id)}
+            key={sel.id} step={sel} issues={shownIssues.filter((i) => i.stepId === sel.id)} onDismissErrors={() => setShowErrors(false)}
             onChange={(fn) => setGraph((g) => updateStep(g, sel.id, fn))}
             onRemoveOut={(outId) => removeOut(sel.id, outId)}
             onDelete={() => deleteStep(sel.id)} onDuplicate={() => duplicate(sel.id)} onClose={() => select(null)} onTestFrom={() => startTest(sel.id)}
