@@ -6,6 +6,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
 import { Icon } from '../../icons/Icon'
 import { Button } from '../../components/Button'
+import { Dropdown } from '../../components/Dropdown'
+import { Popover } from '../../components/Popover'
 import { Input } from '../../components/Input'
 import { Switch } from '../../components/Switch'
 import { SelectField } from './Inspector'
@@ -23,6 +25,7 @@ type Item =
   | { kind: 'bot'; text: string }
   | { kind: 'visitor'; text: string }
   | { kind: 'choices'; stepId: string; options: Out[]; picked?: string }
+  | { kind: 'date'; stepId: string; done?: boolean }
   | { kind: 'system'; text: string; detail?: string; tone?: 'ok' | 'info'; /** What the visitor sees, as a divider. Without it, nothing shows in the widget. */ visitor?: string }
   | { kind: 'stuck'; stepId: string; text: string }
   | { kind: 'summary'; answers: { q: string; a: string }[]; path: string[]; ending: string }
@@ -58,6 +61,8 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
   const [waiting, setWaiting] = useState<{ stepId: string; type: 'buttons' | 'question' | 'confirm'; misses: number; outId?: string } | null>(null)
   const [typing, setTyping] = useState(false)
   const [draft, setDraft] = useState('')
+  // The date question whose picker is up.
+  const [dateFor, setDateFor] = useState<string | null>(null)
   const graphRef = useRef(graph)
   graphRef.current = graph
   const run = useRef({ id: 0, visited: new Set<string>(), taken: new Set<string>(), values: {} as Record<string, string>, known: new Set<string>(), answers: [] as { q: string; a: string }[], path: [] as string[] })
@@ -121,6 +126,8 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
           break
         }
         push({ kind: 'bot', text: d.text?.trim() || '(empty question)' })
+        // A date is picked, not typed, so 03/04 can't be read two ways.
+        if (f?.type === 'date') push({ kind: 'date', stepId: s.id })
         setWaiting({ stepId: s.id, type: 'question', misses: 0 })
         break
       }
@@ -180,7 +187,7 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
     r.visited = new Set(); r.taken = new Set(); r.answers = []; r.path = []
     r.values = visitor.loggedIn ? { ...visitor.values } : {}
     r.known = new Set(visitor.loggedIn ? Object.keys(visitor.values).filter((k) => visitor.values[k]?.trim()) : [])
-    setItems([]); setWaiting(null); setTyping(false); setDraft('')
+    setItems([]); setWaiting(null); setTyping(false); setDraft(''); setDateFor(null)
     onStart?.(Object.fromEntries([...r.known].map((k) => [k, r.values[k]])))
     const start = startAt ?? graphRef.current.steps.find((s) => s.type === 'start')?.id
     if (start) later(() => visit(start), 250)
@@ -191,12 +198,17 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
   useEffect(() => () => { run.current.id += 1; onTrace(undefined) }, [onTrace])
   useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' }) }, [items, typing])
 
-  const answer = (s: Step, value: string, label: string) => {
+  /** `value` is what gets saved (`shown` is what the user saw, if different). `save: false` keeps it for the agent only. */
+  const answer = (s: Step, value: string, label: string, { shown = value, save = true } = {}) => {
     const r = run.current
-    r.answers.push({ q: s.data.text?.trim() || label, a: value })
-    r.path.push(value)
+    r.answers.push({ q: s.data.text?.trim() || label, a: shown })
+    r.path.push(shown)
     const f = fieldById(s.data.saveTo)
     if (!f) return
+    if (!save) {
+      push({ kind: 'system', tone: 'info', text: `${fieldLabel(f)} not saved`, detail: `“${shown}” isn’t a ${f.type}` })
+      return
+    }
     // A Contact or Account field the record already fills keeps its value, unless the step replaces it.
     if (f.level === 'account') {
       push({ kind: 'system', tone: 'info', text: `${fieldLabel(f)} not saved`, detail: 'Chat flows can’t save into Account fields' })
@@ -247,16 +259,38 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
     else { push({ kind: 'system', tone: 'ok', text: 'Sent to the unassigned queue', visitor: 'Connecting you with our support team' }); finish('Unassigned queue'); publish(s.id) }
   }
 
+  const settleDates = (stepId: string) => setItems((l) => l.map((it) => (it.kind === 'date' && it.stepId === stepId ? { ...it, done: true } : it)))
+
+  const pickDate = (stepId: string, iso: string) => {
+    const s = stepById(graphRef.current, stepId)
+    if (!s || waiting?.stepId !== stepId) return
+    const shown = new Date(`${iso}T00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+    settleDates(stepId)
+    setDateFor(null)
+    push({ kind: 'visitor', text: shown })
+    setWaiting(null)
+    answer(s, iso, 'Answer', { shown })
+    follow(s, s.outs[0])
+  }
+
   const send = () => {
     const text = draft.trim()
-    if (!text || !waiting || !canType) return
+    if (!text || !waiting || !canType || !canSend) return
     setDraft('')
     const s = stepById(graphRef.current, waiting.stepId)
     if (!s) return
     if (waiting.type === 'question') {
       push({ kind: 'visitor', text })
+      const type = fieldById(s.data.saveTo)?.type
+      // A date has to be picked, so a typed one gets one reminder, then the flow moves on without saving.
+      if (type === 'date') settleDates(s.id)
+      if (type === 'date' && waiting.misses === 0) {
+        setWaiting({ ...waiting, misses: 1 })
+        later(() => push({ kind: 'bot', text: 'Please pick a date:' }, { kind: 'date', stepId: s.id }))
+        return
+      }
       setWaiting(null)
-      answer(s, text, 'Answer')
+      answer(s, type === 'number' ? text.replace(/,/g, '') : text, 'Answer', { shown: text, save: type !== 'date' })
       follow(s, s.outs[0])
       return
     }
@@ -302,7 +336,7 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
   const style = { '--widget-color': ws.color } as CSSProperties
 
   // Messages from the same side group together; the name and time sit under the last one.
-  const side = (x?: Item) => (x?.kind === 'bot' || x?.kind === 'choices' ? 'in' : x?.kind === 'visitor' ? 'out' : null)
+  const side = (x?: Item) => (x?.kind === 'bot' || x?.kind === 'choices' || x?.kind === 'date' ? 'in' : x?.kind === 'visitor' ? 'out' : null)
   const rows: ReactNode[] = []
   items.forEach((it, i) => {
     const mine = side(it)
@@ -331,6 +365,16 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
           </div>,
         )
         break
+      case 'date':
+        if (!it.done) rows.push(
+          <div key={i} className="hot-ci-msg hot-ci-msg--in">
+            <span className="hot-ci-choices fb-tw-choices">
+              <button type="button" aria-haspopup="dialog" onClick={() => setDateFor(it.stepId)}>Pick a date</button>
+            </span>
+            {meta}
+          </div>,
+        )
+        break
       case 'system':
         // Only what the visitor would see: handovers and closing as a divider. Checks, routing detail and the agent's summary stay out of the widget.
         if (it.visitor) rows.push(<div key={i} className="hot-ci-divider">{it.visitor}</div>)
@@ -342,6 +386,11 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
 
   // While options are on screen the user can only tap one.
   const canType = !!waiting && !items.some((it) => it.kind === 'choices' && !it.picked)
+  // A number question's box only takes digits, commas and one decimal point, so there's nothing to re-ask.
+  const asking = waiting?.type === 'question' ? stepById(graph, waiting.stepId) : undefined
+  const numberOnly = fieldById(asking?.data.saveTo)?.type === 'number'
+  const canSend = numberOnly ? /\d/.test(draft) : !!draft.trim()
+  const toNumber = (v: string) => v.replace(/[^\d.,]/g, '').replace(/^([^.]*\.)(.*)$/, (_, whole: string, rest: string) => whole + rest.replace(/\./g, ''))
   const stuck = items.find((it): it is Extract<Item, { kind: 'stuck' }> => it.kind === 'stuck')
 
   return (
@@ -359,18 +408,101 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
         <form className="hot-ci-footer" onSubmit={(e) => { e.preventDefault(); send() }}>
           <div className="hot-ci-composer">
             <textarea
-              value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} rows={2} aria-label="Message" disabled={!canType}
-              placeholder="Ask me anything!"
+              value={draft} onChange={(e) => setDraft(numberOnly ? toNumber(e.target.value) : e.target.value)} inputMode={numberOnly ? 'decimal' : undefined} onKeyDown={onKey} rows={2} aria-label="Message" disabled={!canType}
+              placeholder={numberOnly ? 'Enter a number' : 'Ask me anything!'}
             />
             <div className="hot-ci-composer__tools">
               <span />
-              <button type="submit" className={`hot-ci-send${canType && draft.trim() ? ' hot-ci-send--on' : ''}`} aria-label="Send" disabled={!canType || !draft.trim()}><img src="/widget/send.svg" width={16} height={16} alt="" /></button>
+              <button type="submit" className={`hot-ci-send${canType && canSend ? ' hot-ci-send--on' : ''}`} aria-label="Send" disabled={!canType || !canSend}><img src="/widget/send.svg" width={16} height={16} alt="" /></button>
             </div>
           </div>
         </form>
+        <DateSheet open={!!dateFor} onClose={() => setDateFor(null)} onSend={(iso) => { if (dateFor) pickDate(dateFor, iso) }} />
       </section>
 
       <ChatLauncher label="Stop test and close the widget" onClick={onClose} />
+    </div>
+  )
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const YEARS = Array.from({ length: 201 }, (_, i) => ({ value: String(1900 + i), label: String(1900 + i) }))
+const isoDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const longDate = (iso: string) => new Date(`${iso}T00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+
+/** Month and year menus. A native select opens as tall as the screen; this list has a fixed height and scrolls. */
+function SheetSelect({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const anchor = useRef<HTMLSpanElement>(null)
+  const close = useCallback(() => setOpen(false), [])
+  // Opens with the current choice in the middle of the list.
+  const centre = useCallback((el: HTMLDivElement | null) => {
+    const list = el?.querySelector('.hot-dropdown__list')
+    const on = el?.querySelector('[aria-selected="true"]')
+    if (list && on) list.scrollTop += on.getBoundingClientRect().top - list.getBoundingClientRect().top - (list.clientHeight - on.clientHeight) / 2
+  }, [])
+  const current = options.find((o) => o.value === value)?.label
+  return (
+    // Escape closes the menu first, not the sheet under it.
+    <span ref={anchor} onKeyDown={(e) => { if (open && e.key === 'Escape') { e.stopPropagation(); close() } }}>
+      <Button variant="secondary" size="sm" aria-label={`${label}: ${current}`} aria-haspopup="listbox" aria-expanded={open} iconRight={<Icon name="chevrondown" size={16} />} onClick={() => setOpen((o) => !o)}>{current}</Button>
+      <Popover open={open} onClose={close} anchorRef={anchor} matchAnchorWidth>
+        <div ref={centre}><Dropdown className="fb-tw-sheet__menu" options={options} value={value} onChange={(v) => { onChange(v as string); close() }} /></div>
+      </Popover>
+    </span>
+  )
+}
+
+/** The calendar that slides up over the widget. It stays mounted, so it can ease out as well as in. */
+function DateSheet({ open, onClose, onSend }: { open: boolean; onClose: () => void; onSend: (iso: string) => void }) {
+  const [value, setValue] = useState('')
+  const [view, setView] = useState(() => new Date())
+  const dialog = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    setValue(''); setView(new Date())
+    const from = document.activeElement as HTMLElement | null
+    // Without preventScroll, focusing the sheet mid-slide scrolls the widget.
+    dialog.current?.focus({ preventScroll: true })
+    return () => { if (from?.isConnected) from.focus({ preventScroll: true }) }
+  }, [open])
+
+  const y = view.getFullYear()
+  const m = view.getMonth()
+  const lead = (new Date(y, m, 1).getDay() + 6) % 7
+  const count = new Date(y, m + 1, 0).getDate()
+  const today = isoDate(new Date())
+  const show = (year: number, month: number) => setView(new Date(year, month, 1))
+
+  return (
+    <div className={`fb-tw-sheet${open ? ' is-open' : ''}`}>
+      <div className="fb-tw-sheet__scrim" onClick={onClose} />
+      <div ref={dialog} className="fb-tw-sheet__panel" role="dialog" aria-label="Pick a date" tabIndex={-1} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
+        <div className="fb-tw-sheet__row">
+          <strong>Pick a date</strong>
+          <button type="button" className="fb-tw-sheet__icon" aria-label="Close" onClick={onClose}><Icon name="close" size={16} /></button>
+        </div>
+        <div className="fb-tw-sheet__row">
+          <button type="button" className="fb-tw-sheet__icon" aria-label="Previous month" onClick={() => show(y, m - 1)}><Icon name="chevronleft" size={16} /></button>
+          <span className="fb-tw-sheet__selects">
+            <SheetSelect label="Month" value={String(m)} options={MONTHS.map((n, i) => ({ value: String(i), label: n }))} onChange={(v) => show(y, Number(v))} />
+            <SheetSelect label="Year" value={String(y)} options={YEARS} onChange={(v) => show(Number(v), m)} />
+          </span>
+          <button type="button" className="fb-tw-sheet__icon" aria-label="Next month" onClick={() => show(y, m + 1)}><Icon name="chevronright" size={16} /></button>
+        </div>
+        <div className="fb-tw-sheet__days">
+          {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d) => <span key={d}>{d}</span>)}
+          {Array.from({ length: lead }, (_, i) => <span key={`b${i}`} />)}
+          {Array.from({ length: count }, (_, i) => {
+            const iso = isoDate(new Date(y, m, i + 1))
+            return (
+              <button key={iso} type="button" className={`${iso === today ? 'is-today' : ''}${iso === value ? ' is-picked' : ''}`} aria-label={longDate(iso)} aria-pressed={iso === value} onClick={() => setValue(iso)}>{i + 1}</button>
+            )
+          })}
+        </div>
+        <p className="fb-tw-sheet__chosen" aria-live="polite">{value ? longDate(value) : ''}</p>
+        <Button variant="primary" size="md" disabled={!value} onClick={() => onSend(value)}>Send date</Button>
+      </div>
     </div>
   )
 }
