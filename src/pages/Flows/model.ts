@@ -148,10 +148,8 @@ export type StepData = {
   text?: string
   /** Custom field the answer is saved to (Buttons, Question). */
   saveTo?: string
-  /** Saving to a Contact or Account field: replace a value the record already has. Default off: only an empty field is filled. */
+  /** Saving to a Contact or Account field: replace a value the record already has. Default off: a Question is then skipped, and Buttons keep the value. */
   overwrite?: boolean
-  /** Question saving to a Contact or Account field: don't ask when the record already has a value. */
-  skipIfKnown?: boolean
   /** Condition: the first rule lives here; any further rules are in `more`, combined by `match`. */
   field?: string
   op?: Operator

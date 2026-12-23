@@ -86,7 +86,7 @@ export function Inspector({ step, issues, onChange, onRemoveOut, onDelete, onDup
         {step.type === 'question' && (
           <>
             <Textarea label="Question" fullWidth rows={3} maxLength={1000} showCount placeholder="What’s your account number?" value={step.data.text ?? ''} onChange={(e) => setData({ text: e.target.value })} />
-            <SaveToField data={step.data} types={['text', 'number', 'date', 'url']} canSkip setData={setData} />
+            <SaveToField data={step.data} types={['text', 'number', 'date', 'url']} question setData={setData} />
           </>
         )}
 
@@ -372,7 +372,7 @@ function RuleBox({ rule: r, canRemove, used, usedUp, onChange, onRemove, onDupli
 
 /** Where a Buttons or Question answer goes: a conversation field, or a Contact field (a warning shows on Yes or No ones).
  *  A value the contact already has is kept unless the admin chooses to replace it. */
-function SaveToField({ data, types, canSkip, buttons, setData }: { data: StepData; types: FieldType[]; /** Question only: offer "skip when known". */ canSkip?: boolean; /** Buttons only: the button labels, so fields that can't hold them are hidden. */ buttons?: string[]; setData: (p: Partial<StepData>) => void }) {
+function SaveToField({ data, types, question, buttons, setData }: { data: StepData; types: FieldType[]; /** Question block: a known value can skip it. */ question?: boolean; /** Buttons only: the button labels, so fields that can't hold them are hidden. */ buttons?: string[]; setData: (p: Partial<StepData>) => void }) {
   useCustomFields()
   const [creating, setCreating] = useState<HTMLElement | null>(null)
   const anchor = useRef<HTMLDivElement>(null)
@@ -394,13 +394,13 @@ function SaveToField({ data, types, canSkip, buttons, setData }: { data: StepDat
   const pick = (v: string) => {
     const f = fieldById(v)
     // Overwrite rules only apply to Contact and Account fields.
-    setData({ saveTo: v, ...(f?.level ? {} : { overwrite: undefined, skipIfKnown: undefined }) })
+    setData({ saveTo: v, ...(f?.level ? {} : { overwrite: undefined }) })
   }
   const open = () => setCreating(anchor.current?.closest<HTMLElement>('.fb-panel') ?? document.body)
   // Ticking the box shows the field picker; unticking stops saving and clears the field's settings.
   const [ticked, setTicked] = useState(!!value)
   const saving = ticked || !!value
-  const toggle = (on: boolean) => { setTicked(on); if (!on) setData({ saveTo: undefined, overwrite: undefined, skipIfKnown: undefined }) }
+  const toggle = (on: boolean) => { setTicked(on); if (!on) setData({ saveTo: undefined, overwrite: undefined }) }
   return (
     <div className="fb-section fb-save">
       <Checkbox label="Save the answer to a custom field" checked={saving} onChange={(e) => toggle(e.target.checked)} />
@@ -422,11 +422,11 @@ function SaveToField({ data, types, canSkip, buttons, setData }: { data: StepDat
           {current?.type === 'yesno' && (
             <div className="fb-issue is-warning"><Icon name="alerttriangle" size={14} /><span>Fields like this are usually decided by your team. Check that users should set this themselves.</span></div>
           )}
-          <RadioGroup name={`overwrite-${value}`} label="If this field already has a value" value={data.overwrite ? 'replace' : 'keep'} onChange={(v) => setData({ overwrite: v === 'replace' || undefined })}>
-            <Radio value="keep" label="Keep the current value" />
-            <Radio value="replace" label="Replace with the new answer" />
+          {/* A question can be skipped outright. Buttons pick the branch, so they're always shown. */}
+          <RadioGroup name={`overwrite-${value}`} label="If this contact field already has a value" value={data.overwrite ? 'replace' : 'keep'} onChange={(v) => setData({ overwrite: v === 'replace' || undefined })}>
+            <Radio value="keep" label={question ? 'Skip the question' : 'Keep the current value'} />
+            <Radio value="replace" label={question ? 'Save the new reply' : 'Replace with the new answer'} />
           </RadioGroup>
-          {canSkip && <Checkbox label="Skip this question when the field already has a value" checked={!!data.skipIfKnown} onChange={(e) => setData({ skipIfKnown: e.target.checked || undefined })} />}
         </div>
       )}
       </>}

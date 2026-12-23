@@ -229,7 +229,7 @@ export function ChatInteractionPage() {
       case 'question': {
         // "Skip when known": the contact already has a value for the field, so the question isn't asked.
         const f = fieldById(d.saveTo)
-        if (f?.level && d.skipIfKnown && flow.current.known[f.id]?.trim()) { runStep(st.outs[0]?.to); break }
+        if (f?.level && !d.overwrite && flow.current.known[f.id]?.trim()) { runStep(st.outs[0]?.to); break }
         wait({ stepId: st.id, type: 'question', misses: 0 })
         reply('bot', [{ text: d.text?.trim() || 'Please type your answer.' }], 900)
         break

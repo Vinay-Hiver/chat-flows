@@ -118,9 +118,9 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
         setWaiting({ stepId: s.id, type: 'buttons', misses: 0 })
         break
       case 'question': {
-        // "Skip when known": the user's Contact or Account already has a value for the field.
+        // Skipped when the user's Contact or Account already has a value, unless the step updates it.
         const f = fieldById(d.saveTo)
-        if (f?.level && d.skipIfKnown && r.known.has(f.id)) {
+        if (f?.level && !d.overwrite && r.known.has(f.id)) {
           push({ kind: 'system', tone: 'info', text: 'Question skipped', detail: `${fieldLabel(f)} is already ${r.values[f.id]}` })
           follow(s, s.outs[0])
           break
