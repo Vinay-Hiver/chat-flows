@@ -644,7 +644,8 @@ export function ChatInteractionPage() {
         aria-label={open && !closing ? 'Close chat' : s.launcherLabel || 'Open chat'} aria-expanded={open && !closing} onClick={toggle} onPointerLeave={() => setTipQuiet(false)}
       >
         {/* The launcher keeps its chat icon while the widget is open; clicking it still closes the widget. */}
-        {launcherImage(s) ? <img key="image" className="hot-ci-launcher__icon" src={launcherImage(s)!.url} alt="" width={48} height={48} />
+        {open && !closing ? <span key="close" className="hot-wd-launcher__slot hot-ci-launcher__icon"><Icon name="close" size={24} /></span>
+          : launcherImage(s) ? <img key="image" className="hot-ci-launcher__icon" src={launcherImage(s)!.url} alt="" width={48} height={48} />
           : <span key="bubble" className="hot-wd-launcher__slot hot-ci-launcher__icon"><Icon name="chatsupport" size={24} /></span>}
         {s.launcherLabel && <span className="hot-wd-launcher__label hot-ci-launcher__label" aria-hidden={open && !closing}>{s.launcherLabel}</span>}
         {s.launcherTooltip && !(open && !closing) && <span className="hot-wd-tooltip hot-ci-tooltip" role="tooltip">{s.launcherTooltip}</span>}

@@ -29,12 +29,12 @@
 .fb-health.is-open { box-shadow: 0 0 0 2px var(--primaryBorderLighter); }
 
 /* Canvas background ≈ #FCFDFD (HOT has no such token): 40% slate50 into white gives #FCFDFE. The strip around the floating panel matches. */
-.fb-root { --fb-canvas-bg: color-mix(in srgb, var(--slate50) 40%, var(--slateSurfaceWhite)); }
+.fb-root { --fb-canvas-bg: var(--slate50); }
 .fb-main { position: relative; display: flex; flex: 1; min-height: 0; overflow: hidden; background: var(--fb-canvas-bg); }
 .fb-stage { position: relative; flex: 1; min-width: 0; }
 
 /* ---------- canvas ---------- */
-.fb-canvas { position: absolute; inset: 0; overflow: hidden; background-color: var(--fb-canvas-bg); background-image: radial-gradient(var(--slateBorderDefault) 1px, transparent 1.2px); cursor: grab; user-select: none; touch-action: none; }
+.fb-canvas { position: absolute; inset: 0; overflow: hidden; background-color: var(--fb-canvas-bg); background-image: radial-gradient(color-mix(in srgb, var(--slateBorderDefault) 50%, transparent) 1px, transparent 1.2px); cursor: grab; user-select: none; touch-action: none; }
 .fb-canvas.is-pan { cursor: grabbing; }
 .fb-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .fb-edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
@@ -213,7 +213,6 @@
 
 /* ---------- flows list ---------- */
 .fl-body { display: flex; flex-direction: column; gap: 16px; padding: 16px 20px; }
-.fl-note { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 19px; color: var(--slateTextSubtle); }
 .fl-name { display: inline-flex; align-items: center; gap: 10px; }
 .fl-name small { font-size: 12px; color: var(--slateTextSubtle); }
 .fl-status { display: inline-flex; align-items: center; gap: 8px; }

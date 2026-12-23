@@ -65,6 +65,8 @@
 .hot-ci-msg { display: flex; flex-direction: column; gap: 4px; max-width: calc(100% - 16px); animation: hot-ci-in 200ms var(--ci-ease) both; }
 .hot-ci-msg--first { margin-top: 8px; }
 .hot-ci-msg--first:first-child { margin-top: 0; }
+/* 6px between a question and its options: the thread's 4px gap plus 2px. */
+.hot-ci-msg:not(.hot-ci-msg--first):has(> .hot-ci-choices) { margin-top: var(--spacing05); }
 .hot-ci-msg--in { align-self: flex-start; align-items: flex-start; }
 .hot-ci-msg--out { align-self: flex-end; align-items: flex-end; }
 .hot-ci-bubble { display: flex; flex-direction: column; gap: 10px; padding: 8px 12px; border-radius: 14px; background: var(--widget-agent-bubble); font: var(--fontWeightRegular) 14px/20px var(--fontFamily); white-space: pre-line; }

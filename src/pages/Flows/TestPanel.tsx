@@ -420,7 +420,7 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
         <DateSheet open={!!dateFor} onClose={() => setDateFor(null)} onSend={(iso) => { if (dateFor) pickDate(dateFor, iso) }} />
       </section>
 
-      <ChatLauncher label="Stop test and close the widget" onClick={onClose} />
+      <ChatLauncher open label="Stop test and close the widget" onClick={onClose} />
     </div>
   )
 }
@@ -508,12 +508,13 @@ function DateSheet({ open, onClose, onSend }: { open: boolean; onClose: () => vo
 }
 
 /** The chat widget's launcher, bottom right of the canvas, always there: it opens the test widget, and closes it again. */
-function ChatLauncher({ label, onClick }: { label: string; onClick: () => void }) {
+function ChatLauncher({ open, label, onClick }: { open?: boolean; label: string; onClick: () => void }) {
   const [ws] = useState(loadSettings)
   const image = launcherImage(ws)
   return (
     <button type="button" className="hot-wd-launcher hot-ci-launcher" style={{ '--widget-color': ws.color } as CSSProperties} aria-label={label} title={label} onClick={onClick}>
-      {image ? <img className="hot-ci-launcher__icon" src={image.url} alt="" width={48} height={48} />
+      {open ? <span key="close" className="hot-wd-launcher__slot hot-ci-launcher__icon"><Icon name="close" size={24} /></span>
+        : image ? <img className="hot-ci-launcher__icon" src={image.url} alt="" width={48} height={48} />
         : <span className="hot-wd-launcher__slot hot-ci-launcher__icon"><Icon name="chatsupport" size={24} /></span>}
     </button>
   )

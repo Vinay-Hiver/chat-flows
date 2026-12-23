@@ -84,7 +84,6 @@ export function FlowsPage({ variant = 'free' }: { variant?: FlowsVariant }) {
         </span>
       )} />
       <div className="fl-body fb-scrollable" style={{ overflowY: 'auto' }}>
-        <div className="fl-note"><Icon name="info" size={14} />A flow runs after the pre-chat form and routes chats to the AI agent or a team member. Only one flow can be active on the widget at a time.</div>
         <Table
           aria-label="Flows" rows={flows} getRowId={(f) => f.id} onRowClick={(f) => setOpenId(f.id)}
           rowActions={[{ icon: 'edit', label: 'Edit', onClick: (f) => setOpenId(f.id) }, { icon: 'delete', label: 'Delete', onClick: (f) => setDeleting(f) }]}
