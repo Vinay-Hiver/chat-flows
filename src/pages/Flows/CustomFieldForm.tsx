@@ -10,7 +10,7 @@ import type { IconName } from '../../icons/iconData'
 import { Button } from '../../components/Button'
 import { Input } from '../../components/Input'
 import { Checkbox } from '../../components/Checkbox'
-import { addCustomField } from './model'
+import { addCustomField, customFields } from './model'
 import { SortableList, SortableRow } from './Sortable'
 import type { CustomField, FieldType } from './model'
 import './CustomFields.css'
@@ -46,6 +46,9 @@ let rowSeq = 0
 const row = (v = '') => ({ id: `v${rowSeq++}`, v })
 const emptyDraft = (): Draft => ({ label: '', description: '', showInfo: false, options: [row()], aiPrompt: '', availability: { ticketsOnly: false, ticketForms: true, webForms: true } })
 
+/** A field name is used once, whatever its type. Capitals and spaces at the ends don't make it different. */
+const nameTaken = (label: string) => customFields.some((f) => f.label.trim().toLowerCase() === label.trim().toLowerCase())
+
 /** The form state and what Save writes. Dropdowns need a name and at least one value. */
 export function useFieldDraft(type: FieldType, prefill?: string[], sourceStep?: string) {
   const [d, setD] = useState<Draft>(() => {
@@ -53,7 +56,7 @@ export function useFieldDraft(type: FieldType, prefill?: string[], sourceStep?: 
     return prefill?.length ? { ...base, options: [...prefill.map((v) => row(v)), row()] } : base
   })
   const values = d.options.map((o) => o.v.trim()).filter(Boolean)
-  const valid = d.label.trim() !== '' && (type !== 'dropdown' || values.length > 0)
+  const valid = d.label.trim() !== '' && !nameTaken(d.label) && (type !== 'dropdown' || values.length > 0)
   const save = (): CustomField => addCustomField({
     label: d.label.trim(), type, scope: 'Chat', description: d.description.trim() || undefined, showInfo: d.showInfo,
     options: type === 'dropdown' ? [...new Set(values)] : undefined,
@@ -88,9 +91,10 @@ export function FieldFields({ type, d, setD, infoLabel }: { type: FieldType; d: 
     const next = x.options.filter((_, n) => n !== i)
     return { ...x, options: next.length && next[next.length - 1].v === '' ? next : [...next, row()] }
   })
+  const taken = nameTaken(d.label)
   return (
     <>
-      <Input label={<Required>Field name</Required>} fullWidth placeholder="Please enter the field name" maxLength={50} suffix={{ count: true }} value={d.label} onChange={(e) => setD((x) => ({ ...x, label: e.target.value }))} />
+      <Input error={taken} helperText={taken ? 'A field with this name already exists.' : undefined} label={<Required>Field name</Required>} fullWidth placeholder="Please enter the field name" maxLength={50} suffix={{ count: true }} value={d.label} onChange={(e) => setD((x) => ({ ...x, label: e.target.value }))} />
       <div className="cf-group">
         <Input label="Description" fullWidth placeholder="Enter description here (Optional)" maxLength={150} suffix={{ count: true }} value={d.description} onChange={(e) => setD((x) => ({ ...x, description: e.target.value }))} />
         <Checkbox label={infoLabel} checked={d.showInfo} onChange={(e) => setD((x) => ({ ...x, showInfo: e.target.checked }))} />

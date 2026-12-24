@@ -280,8 +280,10 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
     const s = stepById(graphRef.current, waiting.stepId)
     if (!s) return
     if (waiting.type === 'question') {
-      push({ kind: 'visitor', text })
       const type = fieldById(s.data.saveTo)?.type
+      // Number fields hold whole numbers. The decimals go when sent, so the user sees what's saved; stripping the point while typing would turn 1200.50 into 120050.
+      const sent = type === 'number' ? text.split('.')[0] : text
+      push({ kind: 'visitor', text: sent })
       // A date has to be picked, so a typed one gets one reminder, then the flow moves on without saving.
       if (type === 'date') settleDates(s.id)
       if (type === 'date' && waiting.misses === 0) {
@@ -290,7 +292,7 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
         return
       }
       setWaiting(null)
-      answer(s, type === 'number' ? text.replace(/,/g, '') : text, 'Answer', { shown: text, save: type !== 'date' })
+      answer(s, type === 'number' ? sent.replace(/,/g, '') : sent, 'Answer', { shown: sent, save: type !== 'date' })
       follow(s, s.outs[0])
       return
     }
@@ -386,10 +388,10 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
 
   // While options are on screen the user can only tap one.
   const canType = !!waiting && !items.some((it) => it.kind === 'choices' && !it.picked)
-  // A number question's box only takes digits, commas and one decimal point, so there's nothing to re-ask.
+  // A number question's box only takes digits, commas and a decimal point, so there's nothing to re-ask.
   const asking = waiting?.type === 'question' ? stepById(graph, waiting.stepId) : undefined
   const numberOnly = fieldById(asking?.data.saveTo)?.type === 'number'
-  const canSend = numberOnly ? /\d/.test(draft) : !!draft.trim()
+  const canSend = numberOnly ? /\d/.test(draft.split('.')[0]) : !!draft.trim()
   const toNumber = (v: string) => v.replace(/[^\d.,]/g, '').replace(/^([^.]*\.)(.*)$/, (_, whole: string, rest: string) => whole + rest.replace(/\./g, ''))
   const stuck = items.find((it): it is Extract<Item, { kind: 'stuck' }> => it.kind === 'stuck')
 
@@ -408,7 +410,7 @@ export function TestWidget({ graph, flowName, startAt, runKey, onTrace, onGoTo, 
         <form className="hot-ci-footer" onSubmit={(e) => { e.preventDefault(); send() }}>
           <div className="hot-ci-composer">
             <textarea
-              value={draft} onChange={(e) => setDraft(numberOnly ? toNumber(e.target.value) : e.target.value)} inputMode={numberOnly ? 'decimal' : undefined} onKeyDown={onKey} rows={2} aria-label="Message" disabled={!canType}
+              value={draft} onChange={(e) => setDraft(numberOnly ? toNumber(e.target.value) : e.target.value)} inputMode={numberOnly ? 'numeric' : undefined} onKeyDown={onKey} rows={2} aria-label="Message" disabled={!canType}
               placeholder={numberOnly ? 'Enter a number' : 'Ask me anything!'}
             />
             <div className="hot-ci-composer__tools">
